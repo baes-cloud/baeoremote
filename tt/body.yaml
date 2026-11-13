@@ -106,9 +106,15 @@ globals:
   - id: last_title
     type: std::string
     initial_value: '""'
-  - id: art_key                # "cache=" part of entity_picture last fetched
+  # Whole entity_picture last fetched, token included. Keyed on the full URL because
+  # Home Assistant issues a new token at every restart: keyed on "cache=" alone, the
+  # knob kept retrying the old URL, and five refused fetches get its IP banned by HA.
+  - id: art_key
     type: std::string
     initial_value: '""'
+  - id: art_tries              # retries spent on the current artwork URL (max 2)
+    type: int
+    initial_value: '0'
   - id: art_ok                 # last album-art download succeeded
     type: bool
     initial_value: 'true'
@@ -793,10 +799,10 @@ script:
             lambda: |-
               if (!id(media_is_tv) || id(tv_pic).empty()) return false;
               const std::string &x = id(tv_pic);
-              size_t p = x.find("cache=");
-              std::string k = "tv:" + (p == std::string::npos ? x : x.substr(p));
+              std::string k = "tv:" + x;
               if (k == id(art_key)) return false;
               id(art_key) = k;
+              id(art_tries) = 0;
               return true;
           then:
             - online_image.set_url:
@@ -884,8 +890,10 @@ interval:
   - interval: 30s
     then:
       - if:
-          condition: {lambda: 'return !id(art_ok) && !id(art_key).empty();'}
-          then: [{component.update: album_blur}]
+          condition: {lambda: 'return !id(art_ok) && !id(art_key).empty() && id(art_tries) < 2;'}
+          then:
+            - lambda: 'id(art_tries)++;'
+            - component.update: album_blur
 time:
   - platform: homeassistant
     id: ha_time

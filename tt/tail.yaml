@@ -84,8 +84,8 @@ text_sensor:
                 if (id(media_is_tv) || id(art_key).rfind("tv:", 0) != 0) return false;
                 const std::string &pic = id(media_picture).state;
                 if (pic.empty() || pic[0] != '/') return false;
-                size_t p = pic.find("cache=");
-                id(art_key) = p == std::string::npos ? pic : pic.substr(p);
+                id(art_key) = pic;
+                id(art_tries) = 0;
                 return true;
             then:
               - online_image.set_url:
@@ -132,10 +132,9 @@ text_sensor:
             condition:
               lambda: |-
                 if (id(media_is_tv) || x.empty() || x[0] != '/') return false;
-                size_t p = x.find("cache=");
-                std::string k = p == std::string::npos ? x : x.substr(p);
-                if (k == id(art_key)) return false;
-                id(art_key) = k;
+                if (x == id(art_key)) return false;
+                id(art_key) = x;
+                id(art_tries) = 0;
                 return true;
             then:
               - online_image.set_url:
