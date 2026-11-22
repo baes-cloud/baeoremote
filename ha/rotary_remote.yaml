@@ -30,7 +30,25 @@ script:
                 volume_level: >-
                   {{ [[(state_attr(repeat.item, 'volume_level') | float(0)) + (delta | float(0)), 0] | max, 1] | min | round(2) }}
 
-  # Hold either knob: stop the music on every Sonos / Music Assistant player.
+  # Coffee-table knob, Lights page: step the brightness of the Club lights that are
+  # already on (turning never wakes a lamp that's off). step = percent, +/-.
+  rotary_light_step:
+    alias: "Rotary – Club brightness step"
+    icon: mdi:brightness-6
+    mode: queued
+    fields:
+      step: {description: "Brightness change in percent", example: 10}
+    sequence:
+      - variables:
+          lit: >-
+            {{ expand(area_entities('club')) | selectattr('domain', 'eq', 'light')
+               | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}
+      - condition: "{{ lit | count > 0 and (step | int(0)) != 0 }}"
+      - action: light.turn_on
+        target: {entity_id: "{{ lit }}"}
+        data: {brightness_step_pct: "{{ step | int(0) }}"}
+
+  # Hold the bedroom knob: stop the music on every Sonos / Music Assistant player.
   # A Sonos on its TV input is left alone, so this never mutes the telly.
   rotary_stop_all:
     alias: "Rotary – stop all music"
@@ -77,19 +95,25 @@ script:
               - action: media_player.play_media
                 continue_on_error: true
                 target: {entity_id: "{{ entity }}"}
-                data: {media_content_id: "FV:2/9", media_content_type: favorite_item_id}
+                data:
+                  media_content_id: "x-file-cifs://10.0.0.10/music/.sonos/Purple%20Disco%20Machine%20%40%20Welcome%20to%20Paradise%20(DJ-Set).m4a"
+                  media_content_type: music
           - conditions: "{{ pick | int(-1) == 2 }}"
             sequence:
               - action: media_player.play_media
                 continue_on_error: true
                 target: {entity_id: "{{ entity }}"}
-                data: {media_content_id: "FV:2/16", media_content_type: favorite_item_id}
+                data:
+                  media_content_id: "x-file-cifs://10.0.0.10/music/Sets/Dimitri%20From%20Paris/2006-00-00%20-%20Dimitri%20From%20Paris%20%40%20In%20The%20House%20Of%20Love.mp3"
+                  media_content_type: music
           - conditions: "{{ pick | int(-1) == 3 }}"
             sequence:
               - action: media_player.play_media
                 continue_on_error: true
                 target: {entity_id: "{{ entity }}"}
-                data: {media_content_id: "FV:2/26", media_content_type: favorite_item_id}
+                data:
+                  media_content_id: "x-file-cifs://10.0.0.10/music/Sets/Dimitri%20From%20Paris/2016-00-00%20-%20Dimitri%20From%20Paris%20%40%20Boiler%20Room%20London.mp3"
+                  media_content_type: music
           - conditions: "{{ pick | int(-1) == 4 }}"
             sequence:
               - action: media_player.play_media
@@ -97,7 +121,8 @@ script:
                 target: {entity_id: "{{ entity }}"}
                 data: {media_content_id: "FV:2/49", media_content_type: favorite_item_id}
 
-      # YouTube Music / HLS picks can load and then sit paused: nudge until it plays
+      # Picks 0-3 are local files on the NAS (Sonos plays mp3/m4a, not opus: Opus
+      # sets get an AAC copy in Music/.sonos). A pick can load and sit paused: nudge it.
       - wait_template: "{{ is_state(entity, 'playing') }}"
         timeout: {seconds: 4}
       - repeat:

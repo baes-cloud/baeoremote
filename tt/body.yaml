@@ -5,8 +5,11 @@
 #   rotary-display-2 drives the Bedroom only. See tt/assemble.py.
 # Knob: turn = volume, hold + turn = scrub, press = play/pause,
 #   double = next, triple = previous, hold = stop music on every speaker.
-# current_mode: 0 now-playing · 9 inert (night clock / alarm popup)
-# idle -> dim face while playing, else the amber night clock (grp_night, top layer)
+# current_mode: 0 now-playing · 5 pick to play · 9 inert (night clock / alarm popup)
+#   has_home (coffee-table knob): 20 menu · 21 Climate · 22 Blinds · 23 Lights · 24 Scenes.
+#   There, hold opens the menu instead of stopping all music, swipes move between
+#   pages, and any page goes back to Media after "Return to Media after".
+# idle -> dim face while playing, else the night clock (grp_night, top layer)
 # --------------------------------------------------------
 http_request:
   verify_ssl: false
@@ -196,6 +199,79 @@ globals:
   - id: tv_pic
     type: std::string
     initial_value: '""'
+  # --- home pages (has_home)
+  - id: ty0                    # touch start / latest y, to tell swipes from taps
+    type: int
+    initial_value: '0'
+  - id: ty1
+    type: int
+    initial_value: '0'
+  - id: hm_sel                 # menu: highlighted page 0 Media · 1 Climate · 2 Blinds · 3 Lights
+    type: int
+    initial_value: '1'
+  - id: htp                    # scratch for home_tap
+    type: int
+    initial_value: '0'
+  - id: ac_mode                # climate.aircon state (off / cool / heat / heat_cool / dry / fan_only)
+    type: std::string
+    initial_value: '"off"'
+  - id: ac_last_mode           # what "on" means
+    type: std::string
+    initial_value: '"cool"'
+  - id: ac_fan
+    type: std::string
+    initial_value: '"auto"'
+  - id: ac_set                 # setpoint shown (local while turning)
+    type: int
+    initial_value: '23'
+  - id: ac_room
+    type: float
+    initial_value: 'NAN'
+  - id: ac_touched_ms
+    type: uint32_t
+    initial_value: '0'
+  - id: bl_sel                 # 0 Sofa (cover.blinds) · 1 Sheer
+    type: int
+    initial_value: '0'
+  - id: bl_pos0                # % open, as the motor reports it (-1 unknown)
+    type: int
+    initial_value: '-1'
+  - id: bl_pos1
+    type: int
+    initial_value: '-1'
+  - id: bl_tgt0                # % open asked for (-1: follow the motor)
+    type: int
+    initial_value: '-1'
+  - id: bl_tgt1
+    type: int
+    initial_value: '-1'
+  - id: bl_dir0                # +1 opening · -1 closing · 0 still (physical, after inversion)
+    type: int
+    initial_value: '0'
+  - id: bl_dir1
+    type: int
+    initial_value: '0'
+  - id: bl_touched_ms
+    type: uint32_t
+    initial_value: '0'
+  - id: li_on
+    type: bool
+    initial_value: 'false'
+  - id: li_bri                 # 0..100
+    type: int
+    initial_value: '0'
+  - id: li_acc                 # detents not yet sent (each = 10%)
+    type: int
+    initial_value: '0'
+  - id: li_touched_ms
+    type: uint32_t
+    initial_value: '0'
+  - id: li_scene               # last scene set from the knob (-1 none)
+    type: int
+    initial_value: '-1'
+  - id: sc_idx                 # Scenes carousel position
+    type: int
+    initial_value: '2'
 
 script:
 @@ALARM_SCRIPTS@@
@@ -323,7 +399,7 @@ script:
             else { float u = (t - m) / (1 - m); for (int i = 0; i < 3; i++) o[i] = c1[i] + (c2[i] - c1[i]) * u; }
           };
           const float RF = 215.0f;                                   // face radius; bezel beyond
-          const float n0[3] = {0x0E, 0x0A, 0x08}, n1[3] = {0x07, 0x05, 0x04}, n2[3] = {0x03, 0x02, 0x02};   // night
+          const float n0[3] = {0x16, 0x1A, 0x1C}, n1[3] = {0x0C, 0x0E, 0x10}, n2[3] = {0x05, 0x06, 0x07};   // night (Sea glass graphite)
           const float b0[3] = {0x2A, 0x2A, 0x2E}, b2[3] = {0x0B, 0x0B, 0x0C};                               // bezel
           lv_obj_t *cvs[1] = {(lv_obj_t *) id(nt_cv)};
           for (int k = 0; k < 1; k++) {
@@ -452,6 +528,16 @@ script:
   - id: set_face
     then:
       - lambda: 'lv_obj_remove_flag((lv_obj_t *) id(grp_noc), LV_OBJ_FLAG_HIDDEN);'
+      # coffee-table knob: the ring becomes a speedometer from by the B of BÆOSOUND to by
+      # the D (-140°..140° from the top), with the page dots in its gap
+      - lambda: |-
+          if (!${has_home}) return;
+          for (lv_obj_t *o : {(lv_obj_t *) id(noc_ring), (lv_obj_t *) id(noc_glow), (lv_obj_t *) id(noc_prog)}) {
+            lv_arc_set_rotation(o, 130);
+            lv_arc_set_bg_angles(o, 0, 280);
+          }
+          for (lv_obj_t *o : {(lv_obj_t *) id(hd_0), (lv_obj_t *) id(hd_1), (lv_obj_t *) id(hd_2), (lv_obj_t *) id(hd_3)})
+            lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
       - script.execute: update_np
       - script.execute: update_clock
 
@@ -487,6 +573,7 @@ script:
   - id: switch_to_now
     then:
       - script.stop: pick_timeout
+      - script.execute: home_leave
       - lambda: |-
           id(current_mode) = 0;
           lv_obj_add_flag((lv_obj_t *) id(pk_grp), LV_OBJ_FLAG_HIDDEN);
@@ -518,6 +605,7 @@ script:
 
   - id: open_picker
     then:
+      - script.execute: home_leave
       - lambda: |-
           id(current_mode) = 5;
           id(pick_open_ms) = millis();
@@ -584,6 +672,416 @@ script:
             - script.execute: switch_to_now
             - script.execute: {id: toast, msg: "STARTING"}
 
+  # ══ HOME PAGES (has_home: the coffee-table knob) ══════════════════════════
+  # Media · Climate · Blinds · Lights sit side by side. Swipe between them or hold
+  # for the menu. Turn = the page's value, press = its main action, taps = chips.
+  # State lives in HA; the knob only shows targets early while you turn.
+  - id: home_render
+    then:
+      - lambda: |-
+          if (!${has_home}) return;
+          auto show = [](lv_obj_t *o, bool s) { if (s) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); };
+          auto txt = [](lv_obj_t *o, const std::string &v) { lv_label_set_text(o, v.c_str()); };
+          auto up = [](std::string v) { for (auto &c : v) if ((unsigned char) c < 0x80) c = toupper((unsigned char) c); return v; };
+          auto chip = [](lv_obj_t *o, lv_obj_t *l, bool on, uint32_t col) {
+            lv_obj_set_style_bg_color(o, lv_color_hex(on ? col : 0xEDF2EF), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(o, on ? LV_OPA_COVER : 20, LV_PART_MAIN);
+            lv_obj_set_style_border_width(o, on ? 0 : 1, LV_PART_MAIN);
+            lv_obj_set_style_text_color(l, lv_color_hex(on ? 0x12201E : 0xEDF2EF), LV_PART_MAIN);
+          };
+          auto mcol = [](const std::string &m) -> uint32_t {
+            if (m == "heat") return 0xEAC3BD; if (m == "heat_cool") return 0x8FB3C2;
+            if (m == "dry") return 0xA3BBAE; if (m == "fan_only") return 0xEDF2EF; return 0x8CBDB5; };
+          auto mname = [](const std::string &m) -> std::string {
+            if (m == "cool") return "Cool"; if (m == "heat") return "Heat"; if (m == "heat_cool") return "Auto";
+            if (m == "dry") return "Dry"; if (m == "fan_only") return "Fan"; return "Off"; };
+          auto pname = [](int p) -> std::string {
+            if (p <= 0) return "Closed"; if (p >= 100) return "Open"; if (p == 50) return "Half open";
+            char b[16]; snprintf(b, sizeof(b), "%d%% open", p); return std::string(b); };
+          static const char *const PAGE[4] = {"Media", "Climate", "Blinds", "Lights"};
+          static const char *const SCN[7] = {"Bae", "White", "Tokyo", "Miami", "Santorini", "Soho", "Night"};
+          static const uint32_t SC0[7] = {0xE6BCB6, 0xFFFFFF, 0xE3ACA4, 0xE6BCB6, 0x8FB3C2, 0x7A2E43, 0x2F3E4C};
+          static const uint32_t SC1[7] = {0x8CBDB5, 0xC9D6D0, 0x33596A, 0x8FB3C2, 0xEDF2EF, 0xE6BCB6, 0x456A78};
+          int m = id(current_mode);
+          bool homem = m >= 20 && m <= 24;
+          int page = m == 20 ? id(hm_sel) : (m >= 21 && m <= 23 ? m - 20 : (m == 24 ? 3 : 0));
+          const std::string &am = id(ac_mode);
+          bool ac_on = !(am == "off" || am == "unknown" || am == "unavailable" || am.empty());
+          int p0 = id(bl_pos0) < 0 ? 0 : id(bl_pos0), p1 = id(bl_pos1) < 0 ? 0 : id(bl_pos1);
+          int t0 = id(bl_tgt0) < 0 ? p0 : id(bl_tgt0), t1 = id(bl_tgt1) < 0 ? p1 : id(bl_tgt1);
+          // page dots: wide = this page; colour = status (music, aircon, a blind open, lights on)
+          bool has[4] = {id(media_playing), ac_on, p0 > 0 || p1 > 0, id(li_on)};
+          uint32_t sc[4] = {0xEDF2EF, mcol(am), 0xA3BBAE, 0xF5D76E};
+          lv_obj_t *dots[4] = {((lv_obj_t *) id(hd_0)), ((lv_obj_t *) id(hd_1)), ((lv_obj_t *) id(hd_2)), ((lv_obj_t *) id(hd_3))};
+          for (int i = 0; i < 4; i++) {
+            bool on = i == page;
+            lv_obj_set_width(dots[i], on ? 20 : 8);
+            lv_obj_set_style_bg_color(dots[i], lv_color_hex(has[i] ? sc[i] : 0xEDF2EF), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(dots[i], has[i] ? LV_OPA_COVER : (on ? 230 : 66), LV_PART_MAIN);
+          }
+          show(((lv_obj_t *) id(grp_menu)), m == 20); show(((lv_obj_t *) id(grp_clim)), m == 21); show(((lv_obj_t *) id(grp_blind)), m == 22);
+          show(((lv_obj_t *) id(grp_light)), m == 23); show(((lv_obj_t *) id(grp_scene)), m == 24);
+          show(((lv_obj_t *) id(sh_sofa)), m == 22); show(((lv_obj_t *) id(sh_sheer)), m == 22);
+          show(((lv_obj_t *) id(noc_wm)), m != 22);           // the blind stops need the bottom of the arc
+          if (!homem) return;
+          for (lv_obj_t *o : {((lv_obj_t *) id(noc_room)), ((lv_obj_t *) id(noc_title)), ((lv_obj_t *) id(noc_artist)), ((lv_obj_t *) id(noc_num)), ((lv_obj_t *) id(pk_grp)), ((lv_obj_t *) id(noc_prog))}) show(o, false);
+          show(((lv_obj_t *) id(noc_clk)), m == 20);
+          // the ring shows the page's value (in the menu: a faint preview)
+          lv_obj_t *R = ((lv_obj_t *) id(noc_ring)), *G = ((lv_obj_t *) id(noc_glow));
+          lv_opa_t ro = m == 20 ? 128 : LV_OPA_COVER;
+          auto ring = [&](int v, int g, uint32_t col, lv_opa_t opa) {
+            lv_arc_set_value(R, v); lv_arc_set_value(G, g);
+            lv_obj_set_style_arc_color(R, lv_color_hex(col), LV_PART_INDICATOR);
+            lv_obj_set_style_arc_opa(R, opa, LV_PART_INDICATOR);
+            lv_obj_set_style_arc_color(G, lv_color_hex(col), LV_PART_INDICATOR);
+            lv_obj_set_style_arc_width(R, 3, LV_PART_INDICATOR);
+          };
+          int sel = id(bl_sel), pos = sel ? p1 : p0, tgt = sel ? t1 : t0, dir = sel ? id(bl_dir1) : id(bl_dir0);
+          if (page == 0) { int v = (int) roundf(id(vol_local) * 100); ring(v, v, 0xF2F4F7, ro); }
+          else if (page == 1) { int v = (id(ac_set) - 16) * 100 / 14; ring(v, v, ac_on ? mcol(am) : 0xEDF2EF, ac_on ? ro : 115); }
+          else if (page == 2) ring(pos, tgt, 0xEDF2EF, ro);
+          else { int v = id(li_on) ? id(li_bri) : 0; ring(v, v, 0xF5D76E, ro); }
+          char b[64];
+          if (m == 20) {
+            int s = id(hm_sel);
+            txt(((lv_obj_t *) id(hm_cur)), PAGE[s]); txt(((lv_obj_t *) id(hm_prev)), s > 0 ? PAGE[s - 1] : ""); txt(((lv_obj_t *) id(hm_next)), s < 3 ? PAGE[s + 1] : "");
+            std::string st;
+            if (s == 0) {
+              std::string a = id(media_artist).state; size_t amp = a.find(" & "); if (amp != std::string::npos) a = a.substr(0, amp);
+              st = id(media_playing) ? (a.empty() || a == "unknown" ? std::string("Now playing") : "Now playing · " + a)
+                                     : std::string(id(media_state).state == "paused" ? "Paused" : "Nothing playing");
+            } else if (s == 1) {
+              if (ac_on) snprintf(b, sizeof(b), "%s to %d° · %.1f° in", mname(am).c_str(), id(ac_set), id(ac_room));
+              else if (!isnan(id(ac_room))) snprintf(b, sizeof(b), "Off · %.1f° in the room", id(ac_room));
+              else snprintf(b, sizeof(b), "Off");
+              st = b;
+            } else if (s == 2) { snprintf(b, sizeof(b), "Sofa %d%% · Sheer %d%% open", p0, p1); st = b; }
+            else { if (id(li_on)) snprintf(b, sizeof(b), "On · %d%%", id(li_bri)); else snprintf(b, sizeof(b), "All off"); st = b; }
+            txt(((lv_obj_t *) id(hm_stat)), up(st));
+          } else if (m == 21) {
+            snprintf(b, sizeof(b), "%d", id(ac_set));
+            txt(((lv_obj_t *) id(hc_big)), b);
+            lv_obj_set_style_text_opa(((lv_obj_t *) id(hc_big)), ac_on ? LV_OPA_COVER : 115, LV_PART_MAIN);
+            lv_obj_set_style_text_opa(((lv_obj_t *) id(hc_deg)), ac_on ? LV_OPA_COVER : 115, LV_PART_MAIN);
+            lv_obj_update_layout(((lv_obj_t *) id(hc_big)));
+            lv_obj_align_to(((lv_obj_t *) id(hc_deg)), ((lv_obj_t *) id(hc_big)), LV_ALIGN_OUT_RIGHT_TOP, 2, 8);
+            show(((lv_obj_t *) id(hc_state)), !ac_on);
+            if (!isnan(id(ac_room))) snprintf(b, sizeof(b), "%.1f° IN THE ROOM", id(ac_room)); else b[0] = 0;
+            txt(((lv_obj_t *) id(hc_room)), b);
+            lv_obj_align(((lv_obj_t *) id(hc_room)), LV_ALIGN_CENTER, 0, ac_on ? 30 : 62);
+            txt(((lv_obj_t *) id(hc_mode_l)), up(mname(ac_on ? am : id(ac_last_mode))));
+            chip(((lv_obj_t *) id(hc_mode)), ((lv_obj_t *) id(hc_mode_l)), ac_on, mcol(am));
+            txt(((lv_obj_t *) id(hc_fan_l)), "FAN " + up(id(ac_fan)));
+            chip(((lv_obj_t *) id(hc_fan)), ((lv_obj_t *) id(hc_fan_l)), false, 0);
+          } else if (m == 22) {
+            txt(((lv_obj_t *) id(hb_head)), dir > 0 ? std::string("Opening") : dir < 0 ? std::string("Closing") : pname(tgt));
+            if (dir != 0) snprintf(b, sizeof(b), "TO %s · NOW %d%%", up(pname(tgt)).c_str(), pos);
+            else snprintf(b, sizeof(b), "%s", tgt > 0 ? "PRESS TO CLOSE" : "PRESS TO OPEN");
+            txt(((lv_obj_t *) id(hb_sub)), b);
+            chip(((lv_obj_t *) id(hb_sofa)), ((lv_obj_t *) id(hb_sofa_l)), sel == 0, 0x8CBDB5);
+            chip(((lv_obj_t *) id(hb_sheer)), ((lv_obj_t *) id(hb_sheer_l)), sel == 1, 0x8CBDB5);
+            lv_obj_t *st[5] = {((lv_obj_t *) id(hb_s0)), ((lv_obj_t *) id(hb_s1)), ((lv_obj_t *) id(hb_s2)), ((lv_obj_t *) id(hb_s3)), ((lv_obj_t *) id(hb_s4))};
+            lv_obj_t *sl[5] = {((lv_obj_t *) id(hb_s0_l)), ((lv_obj_t *) id(hb_s1_l)), ((lv_obj_t *) id(hb_s2_l)), ((lv_obj_t *) id(hb_s3_l)), ((lv_obj_t *) id(hb_s4_l))};
+            for (int k = 0; k < 5; k++) {
+              bool on = tgt == k * 25;
+              lv_obj_set_style_bg_color(st[k], lv_color_hex(on ? 0xEDF2EF : 0x0A0D0F), LV_PART_MAIN);
+              lv_obj_set_style_bg_opa(st[k], on ? LV_OPA_COVER : 115, LV_PART_MAIN);
+              lv_obj_set_style_text_color(sl[k], lv_color_hex(on ? 0x12201E : 0xEDF2EF), LV_PART_MAIN);
+              lv_obj_set_style_text_opa(sl[k], on ? LV_OPA_COVER : 210, LV_PART_MAIN);
+            }
+            lv_obj_set_height(((lv_obj_t *) id(sh_sofa)), (100 - p0) * 480 / 100);
+            lv_obj_set_height(((lv_obj_t *) id(sh_sheer)), (100 - p1) * 480 / 100);
+          } else if (m == 23) {
+            txt(((lv_obj_t *) id(hl_head)), id(li_on) ? std::string(id(li_scene) >= 0 ? SCN[id(li_scene)] : "On") : std::string("Off"));
+            lv_obj_set_style_text_opa(((lv_obj_t *) id(hl_head)), id(li_on) ? LV_OPA_COVER : 128, LV_PART_MAIN);
+            if (id(li_on)) snprintf(b, sizeof(b), "%d%% · PRESS FOR ALL OFF", id(li_bri)); else snprintf(b, sizeof(b), "PRESS FOR ALL ON");
+            txt(((lv_obj_t *) id(hl_sub)), b);
+          } else if (m == 24) {
+            int i = id(sc_idx);
+            auto paint = [&](lv_obj_t *o, int k) {
+              show(o, k >= 0 && k < 7); if (k < 0 || k >= 7) return;
+              lv_obj_set_style_bg_color(o, lv_color_hex(SC0[k]), LV_PART_MAIN);
+              lv_obj_set_style_bg_grad_color(o, lv_color_hex(SC1[k]), LV_PART_MAIN);
+            };
+            paint(((lv_obj_t *) id(sc_c)), i); paint(((lv_obj_t *) id(sc_l)), i - 1); paint(((lv_obj_t *) id(sc_r)), i + 1);
+            txt(((lv_obj_t *) id(sc_name)), SCN[i]);
+          }
+
+  # back to the Media face: put the now-playing widgets and the ring back
+  - id: home_leave
+    then:
+      - lambda: |-
+          if (!${has_home}) return;
+          for (lv_obj_t *o : {(lv_obj_t *) id(grp_menu), (lv_obj_t *) id(grp_clim), (lv_obj_t *) id(grp_blind), (lv_obj_t *) id(grp_light),
+                              (lv_obj_t *) id(grp_scene), (lv_obj_t *) id(sh_sofa), (lv_obj_t *) id(sh_sheer)})
+            lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+          for (lv_obj_t *o : {(lv_obj_t *) id(noc_clk), (lv_obj_t *) id(noc_room), (lv_obj_t *) id(noc_wm)})
+            lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+          lv_obj_t *R = (lv_obj_t *) id(noc_ring), *G = (lv_obj_t *) id(noc_glow);
+          int v = (int) roundf(id(vol_local) * 100);
+          lv_arc_set_value(R, v); lv_arc_set_value(G, v);
+          lv_obj_set_style_arc_color(R, lv_color_hex(0xF2F4F7), LV_PART_INDICATOR);
+          lv_obj_set_style_arc_opa(R, LV_OPA_COVER, LV_PART_INDICATOR);
+          lv_obj_set_style_arc_width(R, 2, LV_PART_INDICATOR);
+          lv_obj_set_style_arc_color(G, lv_color_hex(0xE9EDF2), LV_PART_INDICATOR);
+
+  - id: home_timeout
+    mode: restart
+    then:
+      - delay: !lambda 'return (uint32_t) (id(return_after).state * 1000);'
+      # never leave a blind page while a blind is still moving
+      - while:
+          condition: {lambda: 'return id(bl_dir0) != 0 || id(bl_dir1) != 0;'}
+          then: [{delay: 2s}]
+      - if:
+          condition: {lambda: 'return id(current_mode) >= 20 && id(current_mode) <= 24;'}
+          then: [{script.execute: home_go_media}]
+
+  # Media is Pick to play whenever nothing is playing
+  - id: home_go_media
+    then:
+      - script.execute: pick_check
+      - if:
+          condition: {lambda: 'return id(pick_turn_ok);'}
+          then: [{script.execute: open_picker}]
+          else: [{script.execute: switch_to_now}]
+
+  - id: home_enter
+    parameters:
+      page: int
+    then:
+      - if:
+          condition: {lambda: 'return page <= 0;'}
+          then: [{script.execute: home_go_media}]
+          else:
+            - script.stop: pick_timeout
+            - lambda: 'id(current_mode) = 20 + (page > 3 ? 3 : page);'
+            - script.execute: home_render
+            - script.execute: home_timeout
+
+  - id: open_menu
+    then:
+      - script.stop: pick_timeout
+      - lambda: |-
+          int m = id(current_mode);
+          id(hm_sel) = (m >= 21 && m <= 23) ? m - 20 : (m == 24 ? 3 : 0);
+          id(current_mode) = 20;
+      - script.execute: home_render
+      - script.execute: home_timeout
+
+  - id: home_turn
+    parameters:
+      dir: int
+    then:
+      - lambda: |-
+          int m = id(current_mode);
+          auto cl = [](int v, int a, int b) { return v < a ? a : (v > b ? b : v); };
+          if (m == 20) id(hm_sel) = cl(id(hm_sel) + dir, 0, 3);
+          else if (m == 21) { id(ac_set) = cl(id(ac_set) + dir, 16, 30); id(ac_touched_ms) = millis(); }
+          else if (m == 22) {
+            int &t = id(bl_sel) ? id(bl_tgt1) : id(bl_tgt0);
+            int p = id(bl_sel) ? id(bl_pos1) : id(bl_pos0);
+            int cur = t < 0 ? (p < 0 ? 0 : p) : t, v;
+            if (dir > 0) { v = 100; for (int k = 0; k <= 100; k += 25) if (k > cur) { v = k; break; } }
+            else { v = 0; for (int k = 100; k >= 0; k -= 25) if (k < cur) { v = k; break; } }
+            t = v; id(bl_touched_ms) = millis();
+          }
+          else if (m == 23) {
+            if (id(li_on)) { id(li_bri) = cl(id(li_bri) + dir * 10, 1, 100); id(li_acc) += dir; id(li_scene) = -1; id(li_touched_ms) = millis(); }
+          }
+          else if (m == 24) id(sc_idx) = cl(id(sc_idx) + dir, 0, 6);
+      - script.execute: home_render
+      - script.execute: home_timeout
+      - if:
+          condition: {lambda: 'return id(current_mode) == 21;'}
+          then: [{script.execute: ac_temp_send}]
+      - if:
+          condition: {lambda: 'return id(current_mode) == 22 && id(bl_sel) == 0;'}
+          then: [{script.execute: bl_send0}]
+      - if:
+          condition: {lambda: 'return id(current_mode) == 22 && id(bl_sel) == 1;'}
+          then: [{script.execute: bl_send1}]
+      - if:
+          condition: {lambda: 'return id(current_mode) == 23 && id(li_acc) != 0;'}
+          then: [{script.execute: li_send}]
+
+  - id: home_press
+    then:
+      - lambda: |-
+          int m = id(current_mode);
+          id(htp) = m;
+          if (m == 22) {
+            int s = id(bl_sel);
+            if ((s ? id(bl_dir1) : id(bl_dir0)) != 0) id(htp) = 220;          // moving: stop
+            else {
+              int &t = s ? id(bl_tgt1) : id(bl_tgt0); int p = s ? id(bl_pos1) : id(bl_pos0);
+              int cur = t < 0 ? (p < 0 ? 0 : p) : t;
+              t = cur > 0 ? 0 : 100; id(bl_touched_ms) = millis();
+            }
+          }
+      - if:
+          condition: {lambda: 'return id(htp) == 20;'}
+          then: [{script.execute: {id: home_enter, page: !lambda 'return id(hm_sel);'}}]
+      - if:
+          condition: {lambda: 'return id(htp) == 21;'}
+          then:
+            - homeassistant.action:
+                action: climate.set_hvac_mode
+                data:
+                  entity_id: climate.aircon
+                  hvac_mode: !lambda |-
+                    const std::string &am = id(ac_mode);
+                    bool on = !(am == "off" || am == "unknown" || am == "unavailable" || am.empty());
+                    return on ? std::string("off") : id(ac_last_mode);
+            - lambda: |-
+                const std::string am = id(ac_mode);
+                bool on = !(am == "off" || am == "unknown" || am == "unavailable" || am.empty());
+                id(ac_mode) = on ? std::string("off") : id(ac_last_mode);
+      - if:
+          condition: {lambda: 'return id(htp) == 22 && id(bl_sel) == 0;'}
+          then: [{script.execute: bl_send0}]
+      - if:
+          condition: {lambda: 'return id(htp) == 22 && id(bl_sel) == 1;'}
+          then: [{script.execute: bl_send1}]
+      - if:
+          condition: {lambda: 'return id(htp) == 220;'}
+          then:
+            - homeassistant.action:
+                action: cover.stop_cover
+                data:
+                  entity_id: !lambda 'return std::string(id(bl_sel) ? "cover.sheer_blinds" : "cover.blinds");'
+      - if:
+          condition: {lambda: 'return id(htp) == 23;'}
+          then:
+            - if:
+                condition: {lambda: 'return id(li_on);'}
+                then: [{homeassistant.action: {action: light.turn_off, data: {entity_id: light.ckub_all}}}]
+                else: [{homeassistant.action: {action: light.turn_on, data: {entity_id: light.ckub_all}}}]
+            - lambda: 'id(li_on) = !id(li_on); id(li_scene) = -1;'
+      - if:
+          condition: {lambda: 'return id(htp) == 24;'}
+          then: [{script.execute: scene_go}]
+      - script.execute: home_render
+      - script.execute: home_timeout
+
+  # glass taps on the home pages (chips, blind stops, menu sides, scene discs)
+  - id: home_tap
+    mode: restart
+    parameters:
+      which: int
+    then:
+      - delay: 80ms
+      - if:
+          condition: {lambda: 'return millis() - id(swipe_ms) > 300 && id(current_mode) >= 20 && id(current_mode) <= 24;'}
+          then:
+            - lambda: |-
+                int m = id(current_mode), w = which;
+                auto cl = [](int v, int a, int b) { return v < a ? a : (v > b ? b : v); };
+                id(htp) = 0;
+                if (m == 20) { if (w == 1) id(hm_sel) = cl(id(hm_sel) - 1, 0, 3); else if (w == 3) id(hm_sel) = cl(id(hm_sel) + 1, 0, 3); else if (w == 2) id(htp) = 1; }
+                else if (m == 21 && (w == 10 || w == 11)) id(htp) = w;
+                else if (m == 22 && (w == 20 || w == 21)) id(bl_sel) = w - 20;
+                else if (m == 22 && w >= 30 && w <= 34) {
+                  int &t = id(bl_sel) ? id(bl_tgt1) : id(bl_tgt0);
+                  t = (w - 30) * 25; id(bl_touched_ms) = millis(); id(htp) = 30;
+                }
+                else if (m == 23 && w == 40) { id(sc_idx) = id(li_scene) >= 0 ? id(li_scene) : 2; id(current_mode) = 24; }
+                else if (m == 24) { if (w == 50) id(sc_idx) = cl(id(sc_idx) - 1, 0, 6); else if (w == 52) id(sc_idx) = cl(id(sc_idx) + 1, 0, 6); else if (w == 51) id(htp) = 51; }
+            - if:
+                condition: {lambda: 'return id(htp) == 1;'}
+                then: [{script.execute: {id: home_enter, page: !lambda 'return id(hm_sel);'}}]
+            - if:
+                condition: {lambda: 'return id(htp) == 10;'}
+                then:
+                  - homeassistant.action:
+                      action: climate.set_hvac_mode
+                      data:
+                        entity_id: climate.aircon
+                        hvac_mode: !lambda |-
+                          static const char *const M[5] = {"cool", "heat", "heat_cool", "dry", "fan_only"};
+                          const std::string &am = id(ac_mode);
+                          bool on = !(am == "off" || am == "unknown" || am == "unavailable" || am.empty());
+                          const std::string &cur = on ? am : id(ac_last_mode);
+                          int i = 0; for (int k = 0; k < 5; k++) if (cur == M[k]) i = k;
+                          id(ac_last_mode) = M[(i + 1) % 5];
+                          return id(ac_last_mode);
+                  - lambda: 'id(ac_mode) = id(ac_last_mode);'
+            - if:
+                condition: {lambda: 'return id(htp) == 11;'}
+                then:
+                  - homeassistant.action:
+                      action: climate.set_fan_mode
+                      data:
+                        entity_id: climate.aircon
+                        fan_mode: !lambda |-
+                          static const char *const F[6] = {"auto", "quiet", "low", "medium", "high", "strong"};
+                          int i = 0; for (int k = 0; k < 6; k++) if (id(ac_fan) == F[k]) i = k;
+                          id(ac_fan) = F[(i + 1) % 6];
+                          return id(ac_fan);
+            - if:
+                condition: {lambda: 'return id(htp) == 30 && id(bl_sel) == 0;'}
+                then: [{script.execute: bl_send0}]
+            - if:
+                condition: {lambda: 'return id(htp) == 30 && id(bl_sel) == 1;'}
+                then: [{script.execute: bl_send1}]
+            - if:
+                condition: {lambda: 'return id(htp) == 51;'}
+                then: [{script.execute: scene_go}]
+            - script.execute: home_render
+            - script.execute: home_timeout
+
+  - id: scene_go
+    then:
+      - homeassistant.action:
+          action: scene.turn_on
+          data:
+            entity_id: !lambda |-
+              static const char *const E[7] = {"scene.bae", "scene.white", "scene.home_home_tokyo", "scene.home_home_miami",
+                                               "scene.home_home_santorini", "scene.home_home_soho", "scene.night"};
+              return std::string(E[id(sc_idx)]);
+      - lambda: 'id(li_scene) = id(sc_idx); id(li_on) = true; id(current_mode) = 23;'
+      - script.execute: home_render
+
+  # sends wait for the turning to stop, so the aircon beeps once and the motor doesn't stutter
+  - id: ac_temp_send
+    mode: restart
+    then:
+      - delay: 600ms
+      - homeassistant.action:
+          action: climate.set_temperature
+          data:
+            entity_id: climate.aircon
+            temperature: !lambda 'return id(ac_set);'
+  # cover.blinds is inverted: its position 0 is physically open
+  - id: bl_send0
+    mode: restart
+    then:
+      - delay: 700ms
+      - homeassistant.action:
+          action: cover.set_cover_position
+          data:
+            entity_id: cover.blinds
+            position: !lambda 'return 100 - (id(bl_tgt0) < 0 ? 0 : id(bl_tgt0));'
+  - id: bl_send1
+    mode: restart
+    then:
+      - delay: 700ms
+      - homeassistant.action:
+          action: cover.set_cover_position
+          data:
+            entity_id: cover.sheer_blinds
+            position: !lambda 'return id(bl_tgt1) < 0 ? 0 : id(bl_tgt1);'
+  # brightness moves only the lights that are already on (script.rotary_light_step)
+  - id: li_send
+    mode: restart
+    then:
+      - delay: 350ms
+      - homeassistant.action:
+          action: script.rotary_light_step
+          data:
+            step: !lambda 'return id(li_acc) * 10;'
+      - lambda: 'id(li_acc) = 0;'
+
   # ══ INPUT ═════════════════════════════════════════════════════════════════
   - id: knob_turn
     parameters:
@@ -597,6 +1095,11 @@ script:
           if (id(rotary_button).state) { id(turned_while_held) = true; id(pa) += 100; }
           // nothing playing: the first turn opens the picker instead of moving the volume
           if (id(pa) == 0 && id(pick_turn_ok)) id(pa) = 50;
+          // home pages (menu, Climate, Blinds, Lights, Scenes) take the turn
+          if (id(current_mode) >= 20 && id(current_mode) <= 24) id(pa) = 200;
+      - if:
+          condition: {lambda: 'return id(pa) == 200;'}
+          then: [{script.execute: {id: home_turn, dir: !lambda 'return dir;'}}]
       - if:
           condition: {lambda: 'return id(pa) == 50;'}
           then: [{script.execute: open_picker}]
@@ -641,6 +1144,10 @@ script:
           if (id(pa) == 0 && id(pick_ok) && (${pick_more} || !paused)) id(pa) = 50;
           // a pick is still starting: a second press would pause it
           if (id(pa) == 0 && id(pick_started_ms) != 0 && millis() - id(pick_started_ms) < 15000 && !id(media_playing)) id(pa) = 51;
+          if (id(current_mode) >= 20 && id(current_mode) <= 24) id(pa) = 200;
+      - if:
+          condition: {lambda: 'return id(pa) == 200;'}
+          then: [{script.execute: home_press}]
       - if:
           condition: {lambda: 'return id(pa) == 0;'}
           then:
@@ -677,15 +1184,22 @@ script:
 
   # hold: stop the music on every speaker in the house. Works from the night clock
   # too (a deliberate hold isn't a stray bump), never under the alarm popup.
+  # coffee-table knob (has_home): hold opens the menu; hold in the menu goes back to Media.
   - id: knob_long
     then:
       - lambda: 'id(pa) = id(current_mode);'
       - script.execute: screen_timeout_timer
       - if:
-          condition: {lambda: 'return id(pa) == 5;'}
+          condition: {lambda: 'return ${has_home} && id(pa) == 20;'}
+          then: [{script.execute: home_go_media}]
+      - if:
+          condition: {lambda: 'return ${has_home} && (id(pa) == 0 || id(pa) == 5 || (id(pa) >= 21 && id(pa) <= 24));'}
+          then: [{script.execute: open_menu}]
+      - if:
+          condition: {lambda: 'return !${has_home} && id(pa) == 5;'}
           then: [{script.execute: switch_to_now}]
       - if:
-          condition: {lambda: 'return id(pa) == 0 || (id(pa) == 9 && !id(alarm_popup_up));'}
+          condition: {lambda: 'return !${has_home} && (id(pa) == 0 || (id(pa) == 9 && !id(alarm_popup_up)));'}
           then:
             - homeassistant.action: {action: script.turn_on, data: {entity_id: script.rotary_stop_all}}
             - script.execute: {id: toast, msg: "ALL MUSIC STOPPED"}
@@ -696,7 +1210,7 @@ script:
     then:
       - delay: 800ms
       - if:
-          condition: {lambda: 'return id(rotary_button).state && !id(turned_while_held) && id(current_mode) == 0;'}
+          condition: {lambda: 'return !${has_home} && id(rotary_button).state && !id(turned_while_held) && id(current_mode) == 0;'}
           then:
             - lambda: 'id(hold_hint) = true;'
             - script.execute: {id: toast, msg: "LET GO TO STOP ALL"}
@@ -813,7 +1327,7 @@ script:
       - script.execute: update_np
 
   - id: update_np
-    then: [{script.execute: update_faces}]
+    then: [{script.execute: update_faces}, {script.execute: home_render}]
 
   - id: update_faces
     then:
@@ -1011,6 +1525,54 @@ sensor:
         - lambda: 'id(dur_s) = isnan(x) ? 0 : x;'
         - script.execute: update_np
 
+  # --- home pages
+  - platform: homeassistant
+    id: ha_ac_target
+    entity_id: climate.aircon
+    attribute: temperature
+    on_value:
+      then:
+        - lambda: 'if (!isnan(x) && millis() - id(ac_touched_ms) > 3000) id(ac_set) = (int) roundf(x);'
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_ac_room
+    entity_id: climate.aircon
+    attribute: current_temperature
+    on_value:
+      then:
+        - lambda: 'id(ac_room) = x;'
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_bl0_pos
+    entity_id: cover.blinds
+    attribute: current_position
+    on_value:
+      then:
+        - lambda: |-
+            if (isnan(x)) return;
+            id(bl_pos0) = 100 - (int) roundf(x);           // inverted
+            if (id(bl_dir0) == 0 && millis() - id(bl_touched_ms) > 3000) id(bl_tgt0) = id(bl_pos0);
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_bl1_pos
+    entity_id: cover.sheer_blinds
+    attribute: current_position
+    on_value:
+      then:
+        - lambda: |-
+            if (isnan(x)) return;
+            id(bl_pos1) = (int) roundf(x);
+            if (id(bl_dir1) == 0 && millis() - id(bl_touched_ms) > 3000) id(bl_tgt1) = id(bl_pos1);
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_li_bri
+    entity_id: light.ckub_all
+    attribute: brightness
+    on_value:
+      then:
+        - lambda: 'if (!isnan(x) && millis() - id(li_touched_ms) > 3000) id(li_bri) = (int) roundf(x * 100.0f / 255.0f);'
+        - script.execute: home_render
+
 button:
   - platform: restart
     name: "Restart"
@@ -1023,7 +1585,7 @@ touchscreen:
     # fail the chip-ID probe, so don't let the probe disable touch
     skip_probe: true
     on_touch:
-      - lambda: 'id(tx0) = touch.x; id(tx1) = touch.x;'
+      - lambda: 'id(tx0) = touch.x; id(tx1) = touch.x; id(ty0) = touch.y; id(ty1) = touch.y;'
       # the CST816 throws phantom touches at the (479,479) corner every minute or two;
       # anything outside the round glass must not wake the screen. Taps do nothing else.
       - if:
@@ -1037,11 +1599,34 @@ touchscreen:
                 condition: {lambda: 'return id(current_mode) == 0 && !id(night_active) && id(pick_ok);'}
                 then: [{script.execute: open_picker}]
     on_update:
-      - lambda: 'for (auto &t : touches) { id(tx1) = t.x; break; }'
-    # picker: swipe left / right to browse
+      - lambda: 'for (auto &t : touches) { id(tx1) = t.x; id(ty1) = t.y; break; }'
     on_release:
+      # coffee-table knob: swipe left / right moves between pages (menu: highlight, Scenes: browse)
       - if:
-          condition: {lambda: 'return id(current_mode) == 5 && abs(id(tx1) - id(tx0)) > 60;'}
+          condition:
+            lambda: |-
+              int dx = id(tx1) - id(tx0), dy = id(ty1) - id(ty0);
+              int m = id(current_mode);
+              return ${has_home} && abs(dx) > 60 && abs(dx) > abs(dy) && (m == 0 || m == 5 || (m >= 20 && m <= 24));
+          then:
+            - lambda: |-
+                id(swipe_ms) = millis();
+                int d = id(tx1) < id(tx0) ? 1 : -1, m = id(current_mode);
+                auto cl = [](int v, int a, int b) { return v < a ? a : (v > b ? b : v); };
+                id(htp) = -1;
+                if (m == 0 || m == 5) { if (d > 0) id(htp) = 1; }
+                else if (m == 20) id(hm_sel) = cl(id(hm_sel) + d, 0, 3);
+                else if (m == 24) id(sc_idx) = cl(id(sc_idx) + d, 0, 6);
+                else { int p = cl(m - 20 + d, 0, 3); if (p != m - 20) id(htp) = p; }
+            - if:
+                condition: {lambda: 'return id(htp) >= 0;'}
+                then: [{script.execute: {id: home_enter, page: !lambda 'return id(htp);'}}]
+                else:
+                  - script.execute: home_render
+                  - script.execute: home_timeout
+      # picker (bedroom knob): swipe left / right to browse
+      - if:
+          condition: {lambda: 'return !${has_home} && id(current_mode) == 5 && abs(id(tx1) - id(tx0)) > 60;'}
           then:
             - lambda: 'id(swipe_ms) = millis();'
             - script.execute: {id: pick_move, dir: !lambda 'return id(tx1) < id(tx0) ? 1 : -1;'}

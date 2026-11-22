@@ -4,9 +4,9 @@ import math, json, sys
 # conventions; everything else is shared.
 DEVICES = {
     '1': dict(name='rotary-display-1', ap='Rotary-Display-1', addr='10.0.1.122', sec='rotary',
-              player='media_player.club', room='CLUB', group_vol='true', has_tv='true', pick_more='true'),
+              player='media_player.club', room='CLUB', group_vol='true', has_tv='true', pick_more='true', has_home='true'),
     '2': dict(name='rotary-display-2', ap='Rotary-Display-Bedroom', addr='10.0.1.50', sec='rotary2',
-              player='media_player.bedroom_sonos', room='BEDROOM', group_vol='false', has_tv='false', pick_more='false'),
+              player='media_player.bedroom_sonos', room='BEDROOM', group_vol='false', has_tv='false', pick_more='false', has_home='false'),
 }
 old = open('rotary-display-1.yaml').read().split('\n')
 def idx(pred, start=0):
@@ -48,9 +48,9 @@ HEAD = head
 a = idx(lambda s: 'WORK ALARM POPUP' in s); b = idx(lambda s: '# --- SCREEN TIMEOUT ---' in s, a)
 alarm_scripts = L(a, b)
 # BÆOSOUND wordmark: BÆO in Syne Bold, SOUND in Syne Regular (its lightest), one tracked line
-def wordmark(y, color, opa='100%', indent='            '):
+def wordmark(y, color, opa='100%', indent='            ', wid=None):
     lab = lambda txt, f: '{text: "' + txt + '", text_font: ' + f + ', text_letter_space: 7, text_color: ' + color + ', text_opa: ' + opa + '}'
-    return (f"{indent}- obj:\n"
+    return (f"{indent}- obj:\n" + (f"{indent}    id: {wid}\n" if wid else "") +
             f"{indent}    align: CENTER\n{indent}    y: {y}\n{indent}    width: SIZE_CONTENT\n{indent}    height: SIZE_CONTENT\n"
             f"{indent}    bg_opa: 0\n{indent}    border_width: 0\n{indent}    pad_all: 0\n{indent}    clickable: false\n{indent}    scrollable: false\n"
             f"{indent}    layout: {{type: flex, flex_flow: ROW, flex_align_cross: END, pad_column: 7}}\n"
@@ -61,7 +61,7 @@ a = idx(lambda s: s.startswith('  top_layer:')); b = idx(lambda s: s.startswith(
 top_layer = L(a, b)
 # the night clock becomes the Face A night face: dim amber on near-black
 k = top_layer.index('          id: grp_night'); k = top_layer.rindex('\n      - obj:\n', 0, k) + 1
-AMB1, AMB2 = '0xB8704A', '0xA56444'
+AMB1, AMB2 = '0xA7B4B1', '0x8CBDB5'   # Sea glass Night: mist clock, sea track line (was amber)
 top_layer = top_layer[:k] + f"""      - obj:
           id: grp_night
           hidden: true
@@ -81,7 +81,7 @@ top_layer = top_layer[:k] + f"""      - obj:
             - label: {{id: nt_artist, text: "", align: CENTER, y: -86, width: 300, height: 20, long_mode: DOT, text_align: CENTER, text_font: mr_a14, text_letter_space: 3, text_color: {AMB2}}}
             - label: {{id: night_clock_lbl, text: "--:--", align: CENTER, y: 0, text_font: mr_num, text_color: {AMB1}}}
 """
-top_layer += '\n' + wordmark(120, AMB2)
+top_layer += '\n' + wordmark(120, '0x5D6B68')
 a = idx(lambda s: s.startswith('spi:')); b = idx(lambda s: s.startswith('font:'), a)
 display = L(a, b)
 a = idx(lambda s: s.startswith('text_sensor:')) + 1
@@ -104,6 +104,19 @@ number = number.replace('number:\n', '''number:
     unit_of_measurement: "px"
     on_value:
       then: [{script.execute: apply_offset}]
+  - platform: template
+    id: return_after
+    name: "Return to Media after"
+    icon: "mdi:timer-sand"
+    entity_category: config
+    mode: slider
+    min_value: 5
+    max_value: 120
+    step: 5
+    initial_value: 20
+    optimistic: true
+    restore_value: true
+    unit_of_measurement: "s"
 ''', 1)
 
 # pick-to-play: three little LPs (vinyl drawn with LVGL shapes, cover art as the label)
@@ -134,6 +147,73 @@ PICKER = '\n'.join([
     lp('pk_l', -152, 108, 0.58, '45%', -1, False), lp('pk_r', 152, 108, 0.58, '45%', 1, False),
     lp('pk_c', 0, 176, 1.0, '100%', 0, True)])
 
+
+# ── Home pages (coffee-table knob): menu, Climate, Blinds, Lights, Scenes ──
+# Built into both remotes but only shown where has_home is true.
+I14 = '              '
+def grp(gid, items):
+    out = [f"{I14}- obj:", f"{I14}    id: {gid}", f"{I14}    hidden: true", f"{I14}    align: CENTER", f"{I14}    width: 480",
+           f"{I14}    height: 480", f"{I14}    bg_opa: 0", f"{I14}    border_width: 0", f"{I14}    pad_all: 0",
+           f"{I14}    scrollable: false", f"{I14}    clickable: false", f"{I14}    widgets:"]
+    return '\n'.join(out + [f"{I14}      - {it}" for it in items])
+def lbl(lid, text, font, x=0, y=0, color='0xEDF2EF', opa='100%', extra=''):
+    return f'label: {{id: {lid}, text: "{text}", align: CENTER, x: {x}, y: {y}, text_font: {font}, text_color: {color}, text_opa: {opa}, text_align: CENTER, clickable: false{extra}}}'
+def chip(cid, text, x, y, which, big=False, font='mr_b18'):
+    pv, ph = (11, 28) if big else (7, 16)
+    return (f'obj: {{id: {cid}, align: CENTER, x: {x}, y: {y}, width: SIZE_CONTENT, height: SIZE_CONTENT, pad_top: {pv}, pad_bottom: {pv}, '
+            f'pad_left: {ph}, pad_right: {ph}, radius: 24, bg_color: 0xEDF2EF, bg_opa: 8%, border_width: 1, border_color: 0xEDF2EF, border_opa: 32%, '
+            f'scrollable: false, layout: {{type: flex, flex_flow: ROW, flex_align_main: CENTER, flex_align_cross: CENTER}}, '
+            f'on_click: [{{script.execute: {{id: home_tap, which: {which}}}}}], '
+            f'widgets: [{{label: {{id: {cid}_l, text: "{text}", text_font: {font}, text_letter_space: 1, text_color: 0xEDF2EF, clickable: false}}}}]}}')
+def area(x, w, which, y=0, h=220):
+    return f'obj: {{align: CENTER, x: {x}, y: {y}, width: {w}, height: {h}, bg_opa: 0, border_width: 0, pad_all: 0, scrollable: false, on_click: [{{script.execute: {{id: home_tap, which: {which}}}}}]}}'
+def disc(did, x, d, which):
+    return (f'obj: {{id: {did}, align: CENTER, x: {x}, y: -8, width: {d}, height: {d}, radius: {d // 2}, bg_color: 0xE3ACA4, bg_grad_color: 0x33596A, '
+            f'bg_grad_dir: VER, bg_opa: COVER, border_width: {6 if d > 100 else 4}, border_color: 0x0B0D0E, pad_all: 0, scrollable: false, '
+            f'on_click: [{{script.execute: {{id: home_tap, which: {which}}}}}]}}')
+CAP = ', text_letter_space: 3'
+STOP_XY = [(-120, 142), (-175, -64), (0, -186), (175, -64), (120, 142)]       # r 186, -140°..140°
+TICK_XY = [(round(x * 214 / 186), round(y * 214 / 186)) for x, y in STOP_XY]
+STOP_TXT = ['Closed', '25%', '50%', '75%', 'Open']
+HOME = '\n'.join([
+    grp('grp_menu', [lbl('hm_cur', 'Climate', 'mr_h38', y=-4),
+                     lbl('hm_prev', 'Media', 'mr_20', x=-160, y=-4, opa='40%'), lbl('hm_next', 'Blinds', 'mr_20', x=160, y=-4, opa='40%'),
+                     lbl('hm_stat', '', 'mr_a14', y=38, opa='70%', extra=CAP + ', width: 340, long_mode: DOT'),
+                     lbl('hm_hint', 'TURN · PRESS TO OPEN', 'mr_a14', y=92, opa='45%', extra=CAP),
+                     area(-160, 120, 1), area(0, 180, 2), area(160, 120, 3)]),
+    grp('grp_clim', [lbl('hc_title', 'AIRCON', 'mr_a14', y=-128, opa='50%', extra=CAP),
+                     lbl('hc_big', '23', 'mr_84', y=-28),
+                     f'label: {{id: hc_deg, text: "°", align: CENTER, x: 52, y: -56, text_font: mr_deg, text_color: 0xEDF2EF, clickable: false}}',
+                     lbl('hc_state', 'Off · press to start', 'mr_20', y=30),
+                     lbl('hc_room', '', 'mr_a14', y=28, opa='50%', extra=CAP),
+                     chip('hc_mode', 'COOL', -64, 104, 10), chip('hc_fan', 'FAN AUTO', 66, 104, 11)]),
+    grp('grp_blind', [f'obj: {{align: CENTER, x: {x}, y: {y}, width: 6, height: 6, radius: 3, bg_color: 0xEDF2EF, bg_opa: 55%, border_width: 0, clickable: false}}' for x, y in TICK_XY]
+        + [(f'obj: {{id: hb_s{k}, align: CENTER, x: {x}, y: {y}, width: SIZE_CONTENT, height: SIZE_CONTENT, pad_top: 5, pad_bottom: 5, pad_left: 11, pad_right: 11, '
+            f'radius: 16, bg_color: 0x0A0D0F, bg_opa: 45%, border_width: 0, scrollable: false, ext_click_area: 12, '
+            f'layout: {{type: flex, flex_flow: ROW, flex_align_main: CENTER, flex_align_cross: CENTER}}, '
+            f'on_click: [{{script.execute: {{id: home_tap, which: {30 + k}}}}}], '
+            f'widgets: [{{label: {{id: hb_s{k}_l, text: "{STOP_TXT[k]}", text_font: mr_b18, text_color: 0xEDF2EF, text_opa: 82%, clickable: false}}}}]}}')
+           for k, (x, y) in enumerate(STOP_XY)]
+        + [lbl('hb_title', 'BLINDS', 'mr_a14', y=-90, opa='50%', extra=CAP),
+           lbl('hb_head', 'Open', 'mr_h38', y=-26),
+           lbl('hb_sub', '', 'mr_a14', y=16, opa='62%', extra=CAP),
+           chip('hb_sofa', 'SOFA', -74, 80, 20, big=True), chip('hb_sheer', 'SHEER', 74, 80, 21, big=True)]),
+    grp('grp_light', [lbl('hl_title', 'CLUB LIGHTS', 'mr_a14', y=-128, opa='50%', extra=CAP),
+                      lbl('hl_head', 'On', 'mr_h38', y=-28),
+                      lbl('hl_sub', '', 'mr_a14', y=14, opa='62%', extra=CAP),
+                      chip('hl_scn', 'SCENES', 0, 80, 40)]),
+    grp('grp_scene', [lbl('sc_title', 'SCENES', 'mr_a14', y=-128, opa='50%', extra=CAP),
+                      disc('sc_l', -136, 88, 50), disc('sc_r', 136, 88, 52), disc('sc_c', 0, 152, 51),
+                      lbl('sc_name', 'Tokyo', 'hk_32', y=100)]),
+])
+# page dots in an arc at the bottom, in the speedometer's gap (page 0 on the left)
+DOTS = '\n'.join(
+    f'{I14}- obj: {{id: hd_{i}, hidden: true, align: CENTER, x: {round(220 * math.sin(math.radians(180 - (i - 1.5) * 8)))}, '
+    f'y: {round(-220 * math.cos(math.radians(180 - (i - 1.5) * 8)))}, width: 8, height: 8, radius: 4, bg_color: 0xEDF2EF, bg_opa: 26%, border_width: 0, clickable: false}}'
+    for i in range(4))
+H38_WORDS = 'Media Climate Blinds Lights Closed Open Half open 25% open 75% open 0123456789 Closing Opening Off On Bae White Tokyo Miami Santorini Soho Night'
+B18_WORDS = 'SOFA SHEER SCENES COOL HEAT AUTO DRY FAN QUIET LOW MEDIUM HIGH STRONG OFF Closed Open 25% 50% 75%'
+
 faces = f"""        # ── BÆO III · Nocturne
         - obj:
             id: grp_noc
@@ -151,6 +231,9 @@ faces = f"""        # ── BÆO III · Nocturne
             widgets:
               - canvas: {{id: noc_bg, align: TOP_LEFT, x: 0, y: 0, width: 480, height: 480, image_opa: 70%}}
               - canvas: {{id: noc_vig, align: TOP_LEFT, x: 0, y: 0, width: 480, height: 480, transparent: true}}
+              # Blinds page: the shades drawn down the glass (sheer behind, sofa blackout in front)
+              - obj: {{id: sh_sheer, hidden: true, align: TOP_MID, y: 0, width: 480, height: 0, radius: 0, pad_all: 0, bg_color: 0xEDF2EF, bg_opa: 12%, border_side: BOTTOM, border_width: 2, border_color: 0xEDF2EF, border_opa: 35%, clickable: false, scrollable: false}}
+              - obj: {{id: sh_sofa, hidden: true, align: TOP_MID, y: 0, width: 480, height: 0, radius: 0, pad_all: 0, bg_color: 0x040608, bg_opa: 68%, border_side: BOTTOM, border_width: 3, border_color: 0xEDF2EF, border_opa: 28%, clickable: false, scrollable: false}}
               - arc: {{id: noc_glow, align: CENTER, width: 462, height: 462, rotation: 270, start_angle: 0, end_angle: 360, min_value: 0, max_value: 100, value: 30, adjustable: false, clickable: false, arc_width: 12, arc_opa: 0, indicator: {{arc_width: 12, arc_color: 0xE9EDF2, arc_opa: 14%, arc_rounded: true}}, knob: {{bg_opa: 0}}}}
               - arc: {{id: noc_ring, align: CENTER, width: 462, height: 462, rotation: 270, start_angle: 0, end_angle: 360, min_value: 0, max_value: 100, value: 30, adjustable: false, clickable: false, arc_width: 2, arc_color: 0xFFFFFF, arc_opa: 12%, indicator: {{arc_width: 2, arc_color: 0xF2F4F7, arc_rounded: true}}, knob: {{bg_opa: 0}}}}
               # track progress: a faint hairline just inside the glass, hidden for radio / TV
@@ -174,8 +257,10 @@ faces = f"""        # ── BÆO III · Nocturne
               - label: {{id: noc_num, hidden: true, text: "", align: CENTER, text_font: mr_num, text_color: 0xF6F6F4}}
 """
 faces += '\n' + PICKER
-faces += '\n' + wordmark(122, '0xE9EDF2', '70%', '              ')
-caps = ''.join(dict.fromkeys(" +ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789·:-'&.,!?()/" + "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿßŒœ’…"))
+faces += '\n' + HOME
+faces += '\n' + wordmark(122, '0xE9EDF2', '70%', '              ', 'noc_wm')
+faces += '\n' + DOTS
+caps = ''.join(dict.fromkeys(" +ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789·:-'&.,!?()/°%" + "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿßŒœ’…"))
 latin = ''.join(chr(c) for c in range(0x20, 0x7f)) + 'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿßŒœ‘’“”–—·…'
 latin_y = json.dumps(latin, ensure_ascii=False)
 
@@ -193,10 +278,12 @@ def build(key):
         head = head.replace(old_s, new_s)
     head = head.replace('substitutions:\n', 'substitutions:\n' + ''.join(
         '  %s: "%s"\n' % (k, d[v]) for k, v in [('player', 'player'), ('room_name', 'room'),
-                                              ('group_vol', 'group_vol'), ('has_tv', 'has_tv'), ('pick_more', 'pick_more')]), 1)
+                                              ('group_vol', 'group_vol'), ('has_tv', 'has_tv'), ('pick_more', 'pick_more'), ('has_home', 'has_home')]), 1)
     body = open('tt/body.yaml').read().replace('@@ALARM_SCRIPTS@@', alarm_scripts)
     tail = (open('tt/tail.yaml').read().replace('@@FACES@@', faces).replace('@@CAPS@@', json.dumps(caps, ensure_ascii=False))
-            .replace('@@LATIN@@', latin_y).replace('@@ALARM_TEXT_SENSORS@@', alarm_ts).replace('@@TOP_LAYER@@', top_layer))
+            .replace('@@LATIN@@', latin_y)
+            .replace('@@H38@@', json.dumps(''.join(sorted(set(H38_WORDS))), ensure_ascii=False))
+            .replace('@@B18@@', json.dumps(''.join(sorted(set(B18_WORDS))), ensure_ascii=False)).replace('@@ALARM_TEXT_SENSORS@@', alarm_ts).replace('@@TOP_LAYER@@', top_layer))
     out = head + '\n' + body + '\n' + display + '\n' + tail + '\n' + number + '\n'
     assert '@@' not in out, [l for l in out.split('\n') if '@@' in l]
     fn = d['name'] + '.new.yaml'

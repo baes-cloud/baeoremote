@@ -63,6 +63,27 @@ font:
     size: 32
     bpp: 4
     glyphs: @@LATIN@@
+  # --- home pages (coffee-table knob)
+  - file: "gfonts://Manrope@300"
+    id: mr_84                  # aircon setpoint, same face as the volume numeral
+    size: 84
+    bpp: 4
+    glyphs: "0123456789"
+  - file: "gfonts://Manrope@300"
+    id: mr_deg                 # its degree sign, hung outside so the digits centre
+    size: 36
+    bpp: 4
+    glyphs: "°"
+  - file: "gfonts://Manrope@700"
+    id: mr_h38                 # page headlines: menu words, blind state, scene
+    size: 38
+    bpp: 4
+    glyphs: @@H38@@
+  - file: "gfonts://Manrope@700"
+    id: mr_b18                 # chips and blind stops
+    size: 18
+    bpp: 4
+    glyphs: @@B18@@
 
 text_sensor:
 @@ALARM_TEXT_SENSORS@@
@@ -213,6 +234,50 @@ text_sensor:
     attribute: app_id
     on_value:
       then: [{script.execute: tv_refresh}]
+  # --- home pages: aircon, blinds, lights
+  - platform: homeassistant
+    id: ha_ac_state
+    entity_id: climate.aircon
+    on_value:
+      then:
+        - lambda: |-
+            id(ac_mode) = x;
+            if (x != "off" && x != "unknown" && x != "unavailable" && !x.empty()) id(ac_last_mode) = x;
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_ac_fan
+    entity_id: climate.aircon
+    attribute: fan_mode
+    on_value:
+      then:
+        - lambda: 'id(ac_fan) = x;'
+        - script.execute: home_render
+  # cover.blinds (Sofa) reports inverted: "opening" means it is physically closing
+  - platform: homeassistant
+    id: ha_bl0_state
+    entity_id: cover.blinds
+    on_value:
+      then:
+        - lambda: |-
+            id(bl_dir0) = x == "opening" ? -1 : (x == "closing" ? 1 : 0);
+            if (id(bl_dir0) == 0 && millis() - id(bl_touched_ms) > 3000) id(bl_tgt0) = id(bl_pos0);
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_bl1_state
+    entity_id: cover.sheer_blinds
+    on_value:
+      then:
+        - lambda: |-
+            id(bl_dir1) = x == "opening" ? 1 : (x == "closing" ? -1 : 0);
+            if (id(bl_dir1) == 0 && millis() - id(bl_touched_ms) > 3000) id(bl_tgt1) = id(bl_pos1);
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_li_state
+    entity_id: light.ckub_all
+    on_value:
+      then:
+        - lambda: 'id(li_on) = x == "on";'
+        - script.execute: home_render
   # rooms grouped with this player, for the line under the clock
   - platform: homeassistant
     id: room_group

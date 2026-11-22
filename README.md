@@ -30,6 +30,19 @@ A B&O Essence–inspired Sonos controller for a 480×480 round ESP32-S3 knob dis
 | Triple press | Previous track |
 | Hold (0.8 s, then let go) | Stop music on every speaker (a Sonos on its TV input is left alone) |
 
+### Coffee-table knob: home pages (`has_home`, rotary-display-1 only)
+Media · Climate · Blinds · Lights sit side by side, the ring is a speedometer (-140° to 140°, from by the B of BÆOSOUND to by the D) and four page dots sit in an arc in its gap. The dots are status lights too: white while music plays, sea or blush while the aircon runs, mist while a blind is open, yellow while the Club lights are on.
+
+| Input | Media | Climate · Blinds · Lights |
+|---|---|---|
+| Turn | Volume (silent: browse Pick to play) | Setpoint · next blind stop (Closed, 25, 50, 75, Open) · brightness of lights already on |
+| Press | Play / pause (silent: play the LP) | Aircon on/off · open or close (stop if moving) · Club lights all on/off |
+| Hold | Menu | Menu (hold again: back to Media) |
+| Swipe | Next / previous page | Next / previous page |
+| Tap | Side LP / middle LP | Chips (mode, fan, Sofa / Sheer, Scenes) and the blind stops round the rim |
+
+Pages go back to Media after `number.club_rotary_display_1_return_to_media_after` (20 s), never while a blind is moving. Setpoint and blind moves are sent when the turning stops. `cover.blinds` (Sofa) reports inverted, so the firmware flips its position. Brightness goes through `script.rotary_light_step`. The bedroom knob keeps the media-only behaviour and hold = stop all. Mockups: https://claude.ai/artifact/7BQFyc2A6B4sLvNy4aWzm9
+
 Actions show a short line in place of the artist ("NEXT", "LET GO TO STOP ALL", "ALL MUSIC STOPPED"). Screen taps only wake the display. The work-alarm popup comes from the base config and is unchanged.
 
 ## Layout
