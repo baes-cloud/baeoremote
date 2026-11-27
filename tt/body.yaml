@@ -1354,6 +1354,17 @@ script:
 
 
 interval:
+  # The CST816 has no reset line: if it dozes off when the ESP restarts (an OTA), it can
+  # stay deaf until the knob is unplugged. Keep its auto-sleep off; the setting lives
+  # in the chip, so it survives restarts. Re-sent every 30 s in case it was asleep.
+  - interval: 30s
+    startup_delay: 5s
+    then:
+      - lambda: |-
+          static bool warned = false;
+          bool ok = id(touch_screen)->write_byte(0xFE, 0x01);
+          if (!ok && !warned) ESP_LOGW("touch", "CST816 not answering: unplug the knob for 10 s if taps do nothing");
+          warned = !ok;
   # --- work alarm: pulse + clock + countdown twice a second while the popup is up
   - interval: 500ms
     then:
