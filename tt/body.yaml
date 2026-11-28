@@ -684,8 +684,8 @@ script:
           auto txt = [](lv_obj_t *o, const std::string &v) { lv_label_set_text(o, v.c_str()); };
           auto up = [](std::string v) { for (auto &c : v) if ((unsigned char) c < 0x80) c = toupper((unsigned char) c); return v; };
           auto chip = [](lv_obj_t *o, lv_obj_t *l, bool on, uint32_t col) {
-            lv_obj_set_style_bg_color(o, lv_color_hex(on ? col : 0xEDF2EF), LV_PART_MAIN);
-            lv_obj_set_style_bg_opa(o, on ? LV_OPA_COVER : 20, LV_PART_MAIN);
+            lv_obj_set_style_bg_color(o, lv_color_hex(on ? col : 0x333B40), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_MAIN);
             lv_obj_set_style_border_width(o, on ? 0 : 1, LV_PART_MAIN);
             lv_obj_set_style_text_color(l, lv_color_hex(on ? 0x12201E : 0xEDF2EF), LV_PART_MAIN);
           };
@@ -721,8 +721,8 @@ script:
           }
           show(((lv_obj_t *) id(grp_menu)), m == 20); show(((lv_obj_t *) id(grp_clim)), m == 21); show(((lv_obj_t *) id(grp_blind)), m == 22);
           show(((lv_obj_t *) id(grp_light)), m == 23); show(((lv_obj_t *) id(grp_scene)), m == 24);
-          show(((lv_obj_t *) id(sh_sofa)), m == 22); show(((lv_obj_t *) id(sh_sheer)), m == 22);
-          show(((lv_obj_t *) id(noc_wm)), m != 22);           // the blind stops need the bottom of the arc
+          show(((lv_obj_t *) id(noc_wm)), !(m >= 21 && m <= 24));   // the wordmark would sit under the buttons
+          show(((lv_obj_t *) id(hm_scrim)), homem);                 // calm graphite ground over the album art
           if (!homem) return;
           for (lv_obj_t *o : {((lv_obj_t *) id(noc_room)), ((lv_obj_t *) id(noc_title)), ((lv_obj_t *) id(noc_artist)), ((lv_obj_t *) id(noc_num)), ((lv_obj_t *) id(pk_grp)), ((lv_obj_t *) id(noc_prog))}) show(o, false);
           show(((lv_obj_t *) id(noc_clk)), m == 20);
@@ -741,6 +741,7 @@ script:
           else if (page == 1) { int v = (id(ac_set) - 16) * 100 / 14; ring(v, v, ac_on ? mcol(am) : 0xEDF2EF, ac_on ? ro : 115); }
           else if (page == 2) ring(pos, tgt, 0xEDF2EF, ro);
           else { int v = id(li_on) ? id(li_bri) : 0; ring(v, v, 0xF5D76E, ro); }
+          show(R, m != 22); show(G, m != 22);                // Blinds is vertical: no arc
           char b[64];
           if (m == 20) {
             int s = id(hm_sel);
@@ -766,35 +767,48 @@ script:
             lv_obj_update_layout(((lv_obj_t *) id(hc_big)));
             lv_obj_align_to(((lv_obj_t *) id(hc_deg)), ((lv_obj_t *) id(hc_big)), LV_ALIGN_OUT_RIGHT_TOP, 2, 8);
             show(((lv_obj_t *) id(hc_state)), !ac_on);
-            if (!isnan(id(ac_room))) snprintf(b, sizeof(b), "%.1f° IN THE ROOM", id(ac_room)); else b[0] = 0;
+            if (!isnan(id(ac_room))) snprintf(b, sizeof(b), "%.1f° in the room", id(ac_room)); else b[0] = 0;
             txt(((lv_obj_t *) id(hc_room)), b);
-            lv_obj_align(((lv_obj_t *) id(hc_room)), LV_ALIGN_CENTER, 0, ac_on ? 30 : 62);
+            lv_obj_align(((lv_obj_t *) id(hc_room)), LV_ALIGN_CENTER, 0, ac_on ? 14 : 36);
             txt(((lv_obj_t *) id(hc_mode_l)), up(mname(ac_on ? am : id(ac_last_mode))));
             chip(((lv_obj_t *) id(hc_mode)), ((lv_obj_t *) id(hc_mode_l)), ac_on, mcol(am));
             txt(((lv_obj_t *) id(hc_fan_l)), "FAN " + up(id(ac_fan)));
             chip(((lv_obj_t *) id(hc_fan)), ((lv_obj_t *) id(hc_fan_l)), false, 0);
           } else if (m == 22) {
-            txt(((lv_obj_t *) id(hb_head)), dir > 0 ? std::string("Opening") : dir < 0 ? std::string("Closing") : pname(tgt));
-            if (dir != 0) snprintf(b, sizeof(b), "TO %s · NOW %d%%", up(pname(tgt)).c_str(), pos);
-            else snprintf(b, sizeof(b), "%s", tgt > 0 ? "PRESS TO CLOSE" : "PRESS TO OPEN");
-            txt(((lv_obj_t *) id(hb_sub)), b);
-            chip(((lv_obj_t *) id(hb_sofa)), ((lv_obj_t *) id(hb_sofa_l)), sel == 0, 0x8CBDB5);
-            chip(((lv_obj_t *) id(hb_sheer)), ((lv_obj_t *) id(hb_sheer_l)), sel == 1, 0x8CBDB5);
+            // split screen: each pane shows its blind drawn down to the real height; a sea-glass
+            // line marks where a turned / tapped target is heading until the blind catches up
+            lv_obj_t *P[2] = {((lv_obj_t *) id(hb_p0)), ((lv_obj_t *) id(hb_p1))}, *F[2] = {((lv_obj_t *) id(hb_f0)), ((lv_obj_t *) id(hb_f1))};
+            lv_obj_t *T[2] = {((lv_obj_t *) id(hb_t0)), ((lv_obj_t *) id(hb_t1))}, *N[2] = {((lv_obj_t *) id(hb_n0)), ((lv_obj_t *) id(hb_n1))};
+            lv_obj_t *V[2] = {((lv_obj_t *) id(hb_v0)), ((lv_obj_t *) id(hb_v1))};
+            int ps[2] = {p0, p1}, ts[2] = {t0, t1}, ds[2] = {id(bl_dir0), id(bl_dir1)};
+            lv_obj_t *NB[2] = {((lv_obj_t *) id(hb_nb0)), ((lv_obj_t *) id(hb_nb1))};
+            const int IN = 206;                               // pane height 210 minus its border
+            for (int k = 0; k < 2; k++) {
+              bool on = sel == k;
+              // the picked blind: thick sea-glass frame, filled name pill, white status; the other one steps back
+              lv_obj_set_style_border_color(P[k], lv_color_hex(on ? 0x8CBDB5 : 0x3F494E), LV_PART_MAIN);
+              lv_obj_set_style_border_width(P[k], on ? 5 : 2, LV_PART_MAIN);
+              lv_obj_set_style_opa(P[k], on ? LV_OPA_COVER : 110, LV_PART_MAIN);
+              lv_obj_set_style_bg_opa(NB[k], on ? LV_OPA_COVER : LV_OPA_TRANSP, LV_PART_MAIN);
+              lv_obj_set_style_text_color(N[k], lv_color_hex(on ? 0x12201E : 0xA7B4B1), LV_PART_MAIN);
+              lv_obj_set_style_text_color(V[k], lv_color_hex(on ? 0xEDF2EF : 0xA7B4B1), LV_PART_MAIN);
+              int fh = (100 - ps[k]) * IN / 100; lv_obj_set_height(F[k], fh < 4 ? 4 : fh);
+              bool pend = ts[k] != ps[k] || ds[k] != 0;
+              show(T[k], pend);
+              if (pend) { int ty = (100 - ts[k]) * IN / 100 - 2; lv_obj_set_y(T[k], ty < 0 ? 0 : ty); }
+              txt(V[k], ds[k] > 0 ? std::string("Opening") : ds[k] < 0 ? std::string("Closing") : pname(ts[k]));
+            }
             lv_obj_t *st[5] = {((lv_obj_t *) id(hb_s0)), ((lv_obj_t *) id(hb_s1)), ((lv_obj_t *) id(hb_s2)), ((lv_obj_t *) id(hb_s3)), ((lv_obj_t *) id(hb_s4))};
             lv_obj_t *sl[5] = {((lv_obj_t *) id(hb_s0_l)), ((lv_obj_t *) id(hb_s1_l)), ((lv_obj_t *) id(hb_s2_l)), ((lv_obj_t *) id(hb_s3_l)), ((lv_obj_t *) id(hb_s4_l))};
             for (int k = 0; k < 5; k++) {
               bool on = tgt == k * 25;
-              lv_obj_set_style_bg_color(st[k], lv_color_hex(on ? 0xEDF2EF : 0x0A0D0F), LV_PART_MAIN);
-              lv_obj_set_style_bg_opa(st[k], on ? LV_OPA_COVER : 115, LV_PART_MAIN);
-              lv_obj_set_style_text_color(sl[k], lv_color_hex(on ? 0x12201E : 0xEDF2EF), LV_PART_MAIN);
-              lv_obj_set_style_text_opa(sl[k], on ? LV_OPA_COVER : 210, LV_PART_MAIN);
+              lv_obj_set_style_bg_opa(st[k], on ? LV_OPA_COVER : LV_OPA_TRANSP, LV_PART_MAIN);
+              lv_obj_set_style_text_color(sl[k], lv_color_hex(on ? 0x12201E : 0xA7B4B1), LV_PART_MAIN);
             }
-            lv_obj_set_height(((lv_obj_t *) id(sh_sofa)), (100 - p0) * 480 / 100);
-            lv_obj_set_height(((lv_obj_t *) id(sh_sheer)), (100 - p1) * 480 / 100);
           } else if (m == 23) {
             txt(((lv_obj_t *) id(hl_head)), id(li_on) ? std::string(id(li_scene) >= 0 ? SCN[id(li_scene)] : "On") : std::string("Off"));
             lv_obj_set_style_text_opa(((lv_obj_t *) id(hl_head)), id(li_on) ? LV_OPA_COVER : 128, LV_PART_MAIN);
-            if (id(li_on)) snprintf(b, sizeof(b), "%d%% · PRESS FOR ALL OFF", id(li_bri)); else snprintf(b, sizeof(b), "PRESS FOR ALL ON");
+            if (id(li_on)) snprintf(b, sizeof(b), "%d%% · press for all off", id(li_bri)); else snprintf(b, sizeof(b), "Press for all on");
             txt(((lv_obj_t *) id(hl_sub)), b);
           } else if (m == 24) {
             int i = id(sc_idx);
@@ -813,9 +827,9 @@ script:
       - lambda: |-
           if (!${has_home}) return;
           for (lv_obj_t *o : {(lv_obj_t *) id(grp_menu), (lv_obj_t *) id(grp_clim), (lv_obj_t *) id(grp_blind), (lv_obj_t *) id(grp_light),
-                              (lv_obj_t *) id(grp_scene), (lv_obj_t *) id(sh_sofa), (lv_obj_t *) id(sh_sheer)})
+                              (lv_obj_t *) id(grp_scene), (lv_obj_t *) id(hm_scrim)})
             lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-          for (lv_obj_t *o : {(lv_obj_t *) id(noc_clk), (lv_obj_t *) id(noc_room), (lv_obj_t *) id(noc_wm)})
+          for (lv_obj_t *o : {(lv_obj_t *) id(noc_clk), (lv_obj_t *) id(noc_room), (lv_obj_t *) id(noc_wm), (lv_obj_t *) id(noc_ring), (lv_obj_t *) id(noc_glow)})
             lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
           lv_obj_t *R = (lv_obj_t *) id(noc_ring), *G = (lv_obj_t *) id(noc_glow);
           int v = (int) roundf(id(vol_local) * 100);
@@ -1354,17 +1368,6 @@ script:
 
 
 interval:
-  # The CST816 has no reset line: if it dozes off when the ESP restarts (an OTA), it can
-  # stay deaf until the knob is unplugged. Keep its auto-sleep off; the setting lives
-  # in the chip, so it survives restarts. Re-sent every 30 s in case it was asleep.
-  - interval: 30s
-    startup_delay: 5s
-    then:
-      - lambda: |-
-          static bool warned = false;
-          bool ok = id(touch_screen)->write_byte(0xFE, 0x01);
-          if (!ok && !warned) ESP_LOGW("touch", "CST816 not answering: unplug the knob for 10 s if taps do nothing");
-          warned = !ok;
   # --- work alarm: pulse + clock + countdown twice a second while the popup is up
   - interval: 500ms
     then:
@@ -1589,14 +1592,23 @@ button:
     name: "Restart"
     entity_category: diagnostic
 
+# Local copy of the 2026.9 cst816 driver with the 2026.11 idle-frame guard (components/).
+external_components:
+  - source: {type: local, path: components}
+    components: [cst816]
+
 touchscreen:
   - platform: cst816
     id: touch_screen
-    # no reset line: after a soft restart the chip can still be asleep and
-    # fail the chip-ID probe, so don't let the probe disable touch
+    # Touch reset is P0 on the PCF8574 (Elecrow pin map): pulsed at boot so the chip
+    # can't stay deaf after an OTA restart. Keep skip_probe in case it is slow to answer.
+    reset_pin:
+      pcf8574: pcf
+      number: 0
+      mode: {output: true}
     skip_probe: true
     on_touch:
-      - lambda: 'id(tx0) = touch.x; id(tx1) = touch.x; id(ty0) = touch.y; id(ty1) = touch.y;'
+      - lambda: 'id(tx0) = touch.x; id(tx1) = touch.x; id(ty0) = touch.y; id(ty1) = touch.y; ESP_LOGD("tap", "down %d,%d", touch.x, touch.y);'
       # the CST816 throws phantom touches at the (479,479) corner every minute or two;
       # anything outside the round glass must not wake the screen. Taps do nothing else.
       - if:
@@ -1612,6 +1624,7 @@ touchscreen:
     on_update:
       - lambda: 'for (auto &t : touches) { id(tx1) = t.x; id(ty1) = t.y; break; }'
     on_release:
+      - lambda: 'ESP_LOGD("tap", "up dx=%d dy=%d mode=%d", id(tx1) - id(tx0), id(ty1) - id(ty0), id(current_mode));'
       # coffee-table knob: swipe left / right moves between pages (menu: highlight, Scenes: browse)
       - if:
           condition:

@@ -80,8 +80,8 @@ font:
     bpp: 4
     glyphs: @@H38@@
   - file: "gfonts://Manrope@700"
-    id: mr_b18                 # chips and blind stops
-    size: 18
+    id: mr_b18                 # chips and blind stops (22 px since 2026-11-29; id kept)
+    size: 22
     bpp: 4
     glyphs: @@B18@@
 

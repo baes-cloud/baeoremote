@@ -158,13 +158,12 @@ def grp(gid, items):
     return '\n'.join(out + [f"{I14}      - {it}" for it in items])
 def lbl(lid, text, font, x=0, y=0, color='0xEDF2EF', opa='100%', extra=''):
     return f'label: {{id: {lid}, text: "{text}", align: CENTER, x: {x}, y: {y}, text_font: {font}, text_color: {color}, text_opa: {opa}, text_align: CENTER, clickable: false{extra}}}'
-def chip(cid, text, x, y, which, big=False, font='mr_b18'):
-    pv, ph = (11, 28) if big else (7, 16)
-    return (f'obj: {{id: {cid}, align: CENTER, x: {x}, y: {y}, width: SIZE_CONTENT, height: SIZE_CONTENT, pad_top: {pv}, pad_bottom: {pv}, '
-            f'pad_left: {ph}, pad_right: {ph}, radius: 24, bg_color: 0xEDF2EF, bg_opa: 8%, border_width: 1, border_color: 0xEDF2EF, border_opa: 32%, '
-            f'scrollable: false, layout: {{type: flex, flex_flow: ROW, flex_align_main: CENTER, flex_align_cross: CENTER}}, '
+def chip(cid, text, x, y, which, w=156, font='mr_b18'):
+    # fat-finger targets: 64 px tall, fixed width, solid Night surface (selected = sea glass fill, set in home_render)
+    return (f'obj: {{id: {cid}, align: CENTER, x: {x}, y: {y}, width: {w}, height: 64, pad_all: 0, ext_click_area: 8, '
+            f'radius: 32, bg_color: 0x333B40, bg_opa: COVER, border_width: 1, border_color: 0x3F494E, scrollable: false, '
             f'on_click: [{{script.execute: {{id: home_tap, which: {which}}}}}], '
-            f'widgets: [{{label: {{id: {cid}_l, text: "{text}", text_font: {font}, text_letter_space: 1, text_color: 0xEDF2EF, clickable: false}}}}]}}')
+            f'widgets: [{{label: {{id: {cid}_l, text: "{text}", align: CENTER, text_font: {font}, text_letter_space: 1, text_color: 0xEDF2EF, clickable: false}}}}]}}')
 def area(x, w, which, y=0, h=220):
     return f'obj: {{align: CENTER, x: {x}, y: {y}, width: {w}, height: {h}, bg_opa: 0, border_width: 0, pad_all: 0, scrollable: false, on_click: [{{script.execute: {{id: home_tap, which: {which}}}}}]}}'
 def disc(did, x, d, which):
@@ -172,37 +171,49 @@ def disc(did, x, d, which):
             f'bg_grad_dir: VER, bg_opa: COVER, border_width: {6 if d > 100 else 4}, border_color: 0x0B0D0E, pad_all: 0, scrollable: false, '
             f'on_click: [{{script.execute: {{id: home_tap, which: {which}}}}}]}}')
 CAP = ', text_letter_space: 3'
-STOP_XY = [(-120, 142), (-175, -64), (0, -186), (175, -64), (120, 142)]       # r 186, -140°..140°
-TICK_XY = [(round(x * 214 / 186), round(y * 214 / 186)) for x, y in STOP_XY]
 STOP_TXT = ['Closed', '25%', '50%', '75%', 'Open']
+# Blinds: split screen. Two tall window panes (Sofa left, Sheer right) with the blind drawn
+# down from the top to its real height; a shared scale of stops runs down the middle.
+PANE_X, PANE_W, PANE_H, PANE_Y = 110, 116, 210, -20
+PANE_IN = PANE_H - 4                                   # inside the 2 px border
+STOP_Y = [round(PANE_Y + PANE_H / 2 - k * PANE_H / 4) for k in range(5)]   # Closed (bottom) .. Open (top)
+def pane(k, x, fabric):
+    return (f'obj: {{id: hb_p{k}, align: CENTER, x: {x}, y: {PANE_Y}, width: {PANE_W}, height: {PANE_H}, radius: 18, clip_corner: true, pad_all: 0, '
+            f'bg_color: 0x456A78, bg_opa: 70%, border_width: 2, border_color: 0x3F494E, scrollable: false, ext_click_area: 10, '
+            f'on_click: [{{script.execute: {{id: home_tap, which: {20 + k}}}}}], widgets: ['
+            f'{{obj: {{id: hb_f{k}, align: TOP_MID, y: 0, width: 100%, height: 4, radius: 0, pad_all: 0, {fabric}, '
+            f'border_side: BOTTOM, border_width: 4, border_color: 0xEDF2EF, clickable: false, scrollable: false}}}}, '
+            f'{{obj: {{id: hb_t{k}, hidden: true, align: TOP_MID, y: 0, width: 100%, height: 3, radius: 0, pad_all: 0, bg_color: 0x8CBDB5, bg_opa: COVER, border_width: 0, clickable: false}}}}]}}')
+BLINDS = ([lbl('hb_title', 'BLINDS', 'hk_16', y=-154, color='0xA7B4B1', extra=', text_letter_space: 4'),
+           pane(0, -PANE_X, 'bg_color: 0x20272B, bg_opa: COVER'),          # Sofa: blackout
+           pane(1, PANE_X, 'bg_color: 0xEDF2EF, bg_opa: 40%'),             # Sheer: see-through
+           area(-PANE_X, 136, 20, y=126, h=80), area(PANE_X, 136, 21, y=126, h=80)]
+          + [(f'obj: {{id: hb_nb{k}, align: CENTER, x: {x}, y: 110, width: 124, height: 40, radius: 20, pad_all: 0, bg_color: 0x8CBDB5, bg_opa: 0, '
+              f'border_width: 0, clickable: false, scrollable: false, widgets: [{{label: {{id: hb_n{k}, text: "{n}", align: CENTER, text_font: mr_b18, '
+              f'text_letter_space: 1, text_color: 0xA7B4B1, clickable: false}}}}]}}') for k, x, n in ((0, -PANE_X, 'SOFA'), (1, PANE_X, 'SHEER'))]
+          + [lbl('hb_v0', '', 'mr_20', x=-PANE_X, y=148, color='0xA7B4B1'), lbl('hb_v1', '', 'mr_20', x=PANE_X, y=148, color='0xA7B4B1')]
+          + [(f'obj: {{id: hb_s{k}, align: CENTER, x: 0, y: {STOP_Y[k]}, width: 94, height: 46, radius: 23, pad_all: 0, bg_color: 0x8CBDB5, bg_opa: 0, '
+              f'border_width: 0, scrollable: false, ext_click_area: 4, on_click: [{{script.execute: {{id: home_tap, which: {30 + k}}}}}], '
+              f'widgets: [{{label: {{id: hb_s{k}_l, text: "{STOP_TXT[k]}", align: CENTER, text_font: mr_20, text_color: 0xA7B4B1, clickable: false}}}}]}}')
+             for k in range(5)])
 HOME = '\n'.join([
     grp('grp_menu', [lbl('hm_cur', 'Climate', 'mr_h38', y=-4),
                      lbl('hm_prev', 'Media', 'mr_20', x=-160, y=-4, opa='40%'), lbl('hm_next', 'Blinds', 'mr_20', x=160, y=-4, opa='40%'),
                      lbl('hm_stat', '', 'mr_a14', y=38, opa='70%', extra=CAP + ', width: 340, long_mode: DOT'),
                      lbl('hm_hint', 'TURN · PRESS TO OPEN', 'mr_a14', y=92, opa='45%', extra=CAP),
                      area(-160, 120, 1), area(0, 180, 2), area(160, 120, 3)]),
-    grp('grp_clim', [lbl('hc_title', 'AIRCON', 'mr_a14', y=-128, opa='50%', extra=CAP),
-                     lbl('hc_big', '23', 'mr_84', y=-28),
+    grp('grp_clim', [lbl('hc_title', 'AIRCON', 'hk_16', y=-150, color='0xA7B4B1', extra=', text_letter_space: 4'),
+                     lbl('hc_big', '23', 'mr_84', y=-52),
                      f'label: {{id: hc_deg, text: "°", align: CENTER, x: 52, y: -56, text_font: mr_deg, text_color: 0xEDF2EF, clickable: false}}',
-                     lbl('hc_state', 'Off · press to start', 'mr_20', y=30),
-                     lbl('hc_room', '', 'mr_a14', y=28, opa='50%', extra=CAP),
-                     chip('hc_mode', 'COOL', -64, 104, 10), chip('hc_fan', 'FAN AUTO', 66, 104, 11)]),
-    grp('grp_blind', [f'obj: {{align: CENTER, x: {x}, y: {y}, width: 6, height: 6, radius: 3, bg_color: 0xEDF2EF, bg_opa: 55%, border_width: 0, clickable: false}}' for x, y in TICK_XY]
-        + [(f'obj: {{id: hb_s{k}, align: CENTER, x: {x}, y: {y}, width: SIZE_CONTENT, height: SIZE_CONTENT, pad_top: 5, pad_bottom: 5, pad_left: 11, pad_right: 11, '
-            f'radius: 16, bg_color: 0x0A0D0F, bg_opa: 45%, border_width: 0, scrollable: false, ext_click_area: 12, '
-            f'layout: {{type: flex, flex_flow: ROW, flex_align_main: CENTER, flex_align_cross: CENTER}}, '
-            f'on_click: [{{script.execute: {{id: home_tap, which: {30 + k}}}}}], '
-            f'widgets: [{{label: {{id: hb_s{k}_l, text: "{STOP_TXT[k]}", text_font: mr_b18, text_color: 0xEDF2EF, text_opa: 82%, clickable: false}}}}]}}')
-           for k, (x, y) in enumerate(STOP_XY)]
-        + [lbl('hb_title', 'BLINDS', 'mr_a14', y=-90, opa='50%', extra=CAP),
-           lbl('hb_head', 'Open', 'mr_h38', y=-26),
-           lbl('hb_sub', '', 'mr_a14', y=16, opa='62%', extra=CAP),
-           chip('hb_sofa', 'SOFA', -74, 80, 20, big=True), chip('hb_sheer', 'SHEER', 74, 80, 21, big=True)]),
-    grp('grp_light', [lbl('hl_title', 'CLUB LIGHTS', 'mr_a14', y=-128, opa='50%', extra=CAP),
-                      lbl('hl_head', 'On', 'mr_h38', y=-28),
-                      lbl('hl_sub', '', 'mr_a14', y=14, opa='62%', extra=CAP),
-                      chip('hl_scn', 'SCENES', 0, 80, 40)]),
-    grp('grp_scene', [lbl('sc_title', 'SCENES', 'mr_a14', y=-128, opa='50%', extra=CAP),
+                     lbl('hc_state', 'Off · press to start', 'mr_20', y=6),
+                     lbl('hc_room', '', 'mr_20', y=14, color='0xA7B4B1'),
+                     chip('hc_mode', 'COOL', -95, 92, 10, w=178), chip('hc_fan', 'FAN AUTO', 95, 92, 11, w=178)]),
+    grp('grp_blind', BLINDS),
+    grp('grp_light', [lbl('hl_title', 'CLUB LIGHTS', 'hk_16', y=-150, color='0xA7B4B1', extra=', text_letter_space: 4'),
+                      lbl('hl_head', 'On', 'mr_h38', y=-40),
+                      lbl('hl_sub', '', 'mr_20', y=2, color='0xA7B4B1'),
+                      chip('hl_scn', 'SCENES', 0, 84, 40, w=220)]),
+    grp('grp_scene', [lbl('sc_title', 'SCENES', 'hk_16', y=-150, color='0xA7B4B1', extra=', text_letter_space: 4'),
                       disc('sc_l', -136, 88, 50), disc('sc_r', 136, 88, 52), disc('sc_c', 0, 152, 51),
                       lbl('sc_name', 'Tokyo', 'hk_32', y=100)]),
 ])
@@ -231,9 +242,8 @@ faces = f"""        # ── BÆO III · Nocturne
             widgets:
               - canvas: {{id: noc_bg, align: TOP_LEFT, x: 0, y: 0, width: 480, height: 480, image_opa: 70%}}
               - canvas: {{id: noc_vig, align: TOP_LEFT, x: 0, y: 0, width: 480, height: 480, transparent: true}}
-              # Blinds page: the shades drawn down the glass (sheer behind, sofa blackout in front)
-              - obj: {{id: sh_sheer, hidden: true, align: TOP_MID, y: 0, width: 480, height: 0, radius: 0, pad_all: 0, bg_color: 0xEDF2EF, bg_opa: 12%, border_side: BOTTOM, border_width: 2, border_color: 0xEDF2EF, border_opa: 35%, clickable: false, scrollable: false}}
-              - obj: {{id: sh_sofa, hidden: true, align: TOP_MID, y: 0, width: 480, height: 0, radius: 0, pad_all: 0, bg_color: 0x040608, bg_opa: 68%, border_side: BOTTOM, border_width: 3, border_color: 0xEDF2EF, border_opa: 28%, clickable: false, scrollable: false}}
+              # home pages: a calm graphite ground over the album art, so text and buttons read
+              - obj: {{id: hm_scrim, hidden: true, align: CENTER, width: 480, height: 480, radius: 0, pad_all: 0, bg_color: 0x1E2326, bg_opa: 94%, border_width: 0, clickable: false, scrollable: false}}
               - arc: {{id: noc_glow, align: CENTER, width: 462, height: 462, rotation: 270, start_angle: 0, end_angle: 360, min_value: 0, max_value: 100, value: 30, adjustable: false, clickable: false, arc_width: 12, arc_opa: 0, indicator: {{arc_width: 12, arc_color: 0xE9EDF2, arc_opa: 14%, arc_rounded: true}}, knob: {{bg_opa: 0}}}}
               - arc: {{id: noc_ring, align: CENTER, width: 462, height: 462, rotation: 270, start_angle: 0, end_angle: 360, min_value: 0, max_value: 100, value: 30, adjustable: false, clickable: false, arc_width: 2, arc_color: 0xFFFFFF, arc_opa: 12%, indicator: {{arc_width: 2, arc_color: 0xF2F4F7, arc_rounded: true}}, knob: {{bg_opa: 0}}}}
               # track progress: a faint hairline just inside the glass, hidden for radio / TV
@@ -261,7 +271,7 @@ faces += '\n' + HOME
 faces += '\n' + wordmark(122, '0xE9EDF2', '70%', '              ', 'noc_wm')
 faces += '\n' + DOTS
 caps = ''.join(dict.fromkeys(" +ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789·:-'&.,!?()/°%" + "ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿßŒœ’…"))
-latin = ''.join(chr(c) for c in range(0x20, 0x7f)) + 'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿßŒœ‘’“”–—·…'
+latin = ''.join(chr(c) for c in range(0x20, 0x7f)) + 'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿßŒœ‘’“”–—·…°'
 latin_y = json.dumps(latin, ensure_ascii=False)
 
 def build(key):

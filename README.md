@@ -35,21 +35,27 @@ Media · Climate · Blinds · Lights sit side by side, the ring is a speedometer
 
 | Input | Media | Climate · Blinds · Lights |
 |---|---|---|
-| Turn | Volume (silent: browse Pick to play) | Setpoint · next blind stop (Closed, 25, 50, 75, Open) · brightness of lights already on |
+| Turn | Volume (silent: browse Pick to play) | Setpoint · the picked blind to its next stop (Closed, 25, 50, 75, Open) · brightness of lights already on |
 | Press | Play / pause (silent: play the LP) | Aircon on/off · open or close (stop if moving) · Club lights all on/off |
 | Hold | Menu | Menu (hold again: back to Media) |
 | Swipe | Next / previous page | Next / previous page |
-| Tap | Side LP / middle LP | Chips (mode, fan, Sofa / Sheer, Scenes) and the blind stops round the rim |
+| Tap | Side LP / middle LP | Chips (mode, fan, Scenes); on Blinds, a pane picks Sofa or Sheer and the stops down the middle send it there |
+
+Blinds is a split screen with no arc: Sofa (blackout) on the left and Sheer on the right, each a tall window pane with the blind drawn down to its real height. The picked one has a thick sea-glass frame and a filled name pill, the other dims. A sea-glass line marks where a turned or tapped target is heading. The home pages sit on a graphite ground over the album art, with 64 px chips.
 
 Pages go back to Media after `number.club_rotary_display_1_return_to_media_after` (20 s), never while a blind is moving. Setpoint and blind moves are sent when the turning stops. `cover.blinds` (Sofa) reports inverted, so the firmware flips its position. Brightness goes through `script.rotary_light_step`. The bedroom knob keeps the media-only behaviour and hold = stop all. Mockups: https://claude.ai/artifact/7BQFyc2A6B4sLvNy4aWzm9
 
 Actions show a short line in place of the artist ("NEXT", "LET GO TO STOP ALL", "ALL MUSIC STOPPED"). Screen taps only wake the display. The work-alarm popup comes from the base config and is unchanged.
+
+## Touch
+The CST816 touch chip's reset is P0 on the PCF8574 (Elecrow's pin map), pulsed at boot so an OTA restart can't leave it deaf. `components/cst816` is the ESPHome 2026.9 driver with the 2026.11 guard against the chip's idle all-0xFF frames, which the stock 2026.9 driver read as a finger held down at (479,479) that swallowed real taps. Drop the local copy once ESPHome is on 2026.11 or later. Touch down / up are logged at DEBUG under `tap`.
 
 ## Layout
 - `rotary-display-1.yaml`: the original device config. It provides the display/SPI setup, alarm popup, numbers and base settings.
 - `tt/body.yaml`, `tt/tail.yaml`: the BæoRemote scripts, fonts, sensors and LVGL page.
 - `tt/assemble.py`: splices them into `rotary-display-1.new.yaml` and `rotary-display-2.new.yaml` (generated, git-ignored).
 - `ha/rotary_remote.yaml`: the Home Assistant package with `script.rotary_volume` (group volume) and `script.rotary_stop_all`. Lives in `/config/packages/`.
+- `components/cst816`: the patched touch driver (see Touch).
 - `docs/`: night-face spec, screen renders and the script that makes them.
 
 ## Build
