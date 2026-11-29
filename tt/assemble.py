@@ -6,11 +6,11 @@ DEVICES = {
     '1': dict(name='rotary-display-1', ap='Rotary-Display-1', addr='10.0.1.122', sec='rotary',
               player='media_player.club', room='CLUB', group_vol='true', has_tv='true', pick_more='true', has_home='true',
               pg='21, 22, 23', pgn='"Media", "Climate", "Blinds", "Lights"', clim='climate.aircon', tmin='16', tmax='30',
-              lights='light.ckub_all', light_area='club', lights_title='CLUB LIGHTS', is_bed='false'),
+              lights='light.ckub_all', light_area='club', lights_title='CLUB LIGHTS', is_bed='false', flip='false'),
     '2': dict(name='rotary-display-2', ap='Rotary-Display-Bedroom', addr='10.0.1.50', sec='rotary2',
               player='media_player.bedroom_sonos', room='BEDROOM', group_vol='false', has_tv='false', pick_more='false', has_home='true',
               pg='23, 25, 21', pgn='"Media", "Lights", "Elsewhere", "Climate"', clim='climate.bedroom_heater_thermostat', tmin='10', tmax='25',
-              lights='light.rotary_bedroom', light_area='bedroom', lights_title='BEDROOM LIGHTS', is_bed='true'),
+              lights='light.rotary_bedroom', light_area='bedroom', lights_title='BEDROOM LIGHTS', is_bed='true', flip='true'),  # mounted upside down
 }
 old = open('rotary-display-1.yaml').read().split('\n')
 def idx(pred, start=0):
@@ -308,14 +308,15 @@ def build(key):
         head = head.replace(old_s, new_s)
     keys = [('player', 'player'), ('room_name', 'room'), ('group_vol', 'group_vol'), ('has_tv', 'has_tv'), ('pick_more', 'pick_more'),
             ('has_home', 'has_home'), ('pg', 'pg'), ('pgn', 'pgn'), ('clim', 'clim'), ('tmin', 'tmin'), ('tmax', 'tmax'),
-            ('lights', 'lights'), ('light_area', 'light_area'), ('lights_title', 'lights_title'), ('is_bed', 'is_bed')]
+            ('lights', 'lights'), ('light_area', 'light_area'), ('lights_title', 'lights_title'), ('is_bed', 'is_bed'), ('flip', 'flip')]
     head = head.replace('substitutions:\n', 'substitutions:\n' + ''.join(
         "  %s: '%s'\n" % (k, d[v]) for k, v in keys), 1)
     body = open('tt/body.yaml').read().replace('@@ALARM_SCRIPTS@@', alarm_scripts)
     tail = (open('tt/tail.yaml').read().replace('@@FACES@@', faces).replace('@@CAPS@@', json.dumps(caps, ensure_ascii=False))
             .replace('@@LATIN@@', latin_y)
             .replace('@@H38@@', json.dumps(''.join(sorted(set(H38_WORDS))), ensure_ascii=False))
-            .replace('@@B18@@', json.dumps(''.join(sorted(set(B18_WORDS))), ensure_ascii=False)).replace('@@ALARM_TEXT_SENSORS@@', alarm_ts).replace('@@TOP_LAYER@@', top_layer))
+            .replace('@@B18@@', json.dumps(''.join(sorted(set(B18_WORDS))), ensure_ascii=False)).replace('@@ALARM_TEXT_SENSORS@@', alarm_ts).replace('@@TOP_LAYER@@', top_layer)
+            .replace('@@LVGL_ROT@@', '  rotation: 180\n' if d['flip'] == 'true' else ''))
     out = head + '\n' + body + '\n' + display + '\n' + tail + '\n' + number + '\n'
     assert '@@' not in out, [l for l in out.split('\n') if '@@' in l]
     fn = d['name'] + '.new.yaml'

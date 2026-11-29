@@ -1759,7 +1759,10 @@ touchscreen:
       mode: {output: true}
     skip_probe: true
     on_touch:
-      - lambda: 'id(tx0) = touch.x; id(tx1) = touch.x; id(ty0) = touch.y; id(ty1) = touch.y; ESP_LOGD("tap", "down %d,%d", touch.x, touch.y);'
+      # a knob mounted upside down (flip) has LVGL rotated 180°; turn raw touches the same way for the swipes
+      - lambda: |-
+          int x = ${flip} ? 479 - touch.x : touch.x, y = ${flip} ? 479 - touch.y : touch.y;
+          id(tx0) = x; id(tx1) = x; id(ty0) = y; id(ty1) = y; ESP_LOGD("tap", "down %d,%d", x, y);
       # the CST816 throws phantom touches at the (479,479) corner every minute or two;
       # anything outside the round glass must not wake the screen. Taps do nothing else.
       - if:
@@ -1773,7 +1776,7 @@ touchscreen:
                 condition: {lambda: 'return id(current_mode) == 0 && !id(night_active) && id(pick_ok);'}
                 then: [{script.execute: open_picker}]
     on_update:
-      - lambda: 'for (auto &t : touches) { id(tx1) = t.x; id(ty1) = t.y; break; }'
+      - lambda: 'for (auto &t : touches) { id(tx1) = ${flip} ? 479 - t.x : t.x; id(ty1) = ${flip} ? 479 - t.y : t.y; break; }'
     on_release:
       - lambda: 'ESP_LOGD("tap", "up dx=%d dy=%d mode=%d", id(tx1) - id(tx0), id(ty1) - id(ty0), id(current_mode));'
       # coffee-table knob: swipe left / right moves between pages (menu: highlight, Scenes: browse)

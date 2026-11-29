@@ -299,7 +299,7 @@ text_sensor:
         - script.execute: update_np
 
 lvgl:
-@@TOP_LAYER@@
+@@LVGL_ROT@@@@TOP_LAYER@@
   displays:
     - my_display
   touchscreens:
