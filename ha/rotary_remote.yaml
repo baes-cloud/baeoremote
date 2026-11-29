@@ -1,5 +1,50 @@
 # Helpers for the two BæoRemote knobs (rotary-display-1 = Club, -2 = Bedroom).
 # Live copy: /config/packages/rotary_remote.yaml
+
+# Bedroom knob, Lights page: the lamp pair as one tile, and the whole room for the
+# On / Off headline, the brightness ring and press = all on / off.
+light:
+  - platform: group
+    name: Rotary bed lamps
+    unique_id: rotary_bed_lamps
+    entities: [light.bed_lamp_left, light.bed_lamp_right]
+  - platform: group
+    name: Rotary bedroom
+    unique_id: rotary_bedroom
+    entities: [light.bed_lamp_left, light.bed_lamp_right, light.bedroom_lights, light.bedroom_led, light.bedroom_candles]
+
+# Bedroom knob, Elsewhere page: is anything lit in each room (screens and status LEDs skipped)
+template:
+  - binary_sensor:
+      - name: Rotary zone bathroom
+        unique_id: rotary_zone_bathroom
+        icon: mdi:lightbulb-group
+        state: >-
+          {{ area_entities('bathroom') | select('match', 'light\\.')
+             | reject('search', 'backlight|_screen|proxy_led|apollo|rotary_')
+             | select('is_state', 'on') | list | count > 0 }}
+      - name: Rotary zone office
+        unique_id: rotary_zone_office
+        icon: mdi:lightbulb-group
+        state: >-
+          {{ area_entities('office') | select('match', 'light\\.')
+             | reject('search', 'backlight|_screen|proxy_led|apollo|rotary_')
+             | select('is_state', 'on') | list | count > 0 }}
+      - name: Rotary zone club
+        unique_id: rotary_zone_club
+        icon: mdi:lightbulb-group
+        state: >-
+          {{ area_entities('club') | select('match', 'light\\.')
+             | reject('search', 'backlight|_screen|proxy_led|apollo|rotary_')
+             | select('is_state', 'on') | list | count > 0 }}
+      - name: Rotary zone kitchen
+        unique_id: rotary_zone_kitchen
+        icon: mdi:lightbulb-group
+        state: >-
+          {{ area_entities('kitchen') | select('match', 'light\\.')
+             | reject('search', 'backlight|_screen|proxy_led|apollo|rotary_')
+             | select('is_state', 'on') | list | count > 0 }}
+
 script:
   # Club's knob sends Club's new level plus the change since its last send;
   # every other room grouped with Club moves by that same change, so the
@@ -30,23 +75,72 @@ script:
                 volume_level: >-
                   {{ [[(state_attr(repeat.item, 'volume_level') | float(0)) + (delta | float(0)), 0] | max, 1] | min | round(2) }}
 
-  # Coffee-table knob, Lights page: step the brightness of the Club lights that are
-  # already on (turning never wakes a lamp that's off). step = percent, +/-.
+  # Knob Lights page: step the brightness of the room's lights that are already on and
+  # dim (turning never wakes a lamp that's off). Groups, screens and status LEDs are
+  # skipped, so nothing is stepped twice and the knob never dims its own backlight.
   rotary_light_step:
-    alias: "Rotary – Club brightness step"
+    alias: "Rotary – brightness step"
     icon: mdi:brightness-6
     mode: queued
     fields:
       step: {description: "Brightness change in percent", example: 10}
+      area: {description: "Area id (club or bedroom)", example: club}
     sequence:
       - variables:
           lit: >-
-            {{ expand(area_entities('club')) | selectattr('domain', 'eq', 'light')
-               | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}
+            {{ expand(area_entities(area | default('club'))) | selectattr('domain', 'eq', 'light')
+               | selectattr('state', 'eq', 'on') | rejectattr('attributes.entity_id', 'defined')
+               | selectattr('attributes.brightness', 'defined')
+               | rejectattr('entity_id', 'search', 'backlight|_screen|proxy_led|apollo|rotary_')
+               | map(attribute='entity_id') | list }}
       - condition: "{{ lit | count > 0 and (step | int(0)) != 0 }}"
       - action: light.turn_on
         target: {entity_id: "{{ lit }}"}
         data: {brightness_step_pct: "{{ step | int(0) }}"}
+
+  # Bedroom knob, Elsewhere page: tap a room to toggle it. Anything lit -> every room
+  # light off; all dark -> the room's main group on.
+  rotary_zone:
+    alias: "Rotary – toggle a room"
+    icon: mdi:home-lightbulb-outline
+    mode: queued
+    fields:
+      zone: {description: "Area id: bathroom, office, club or kitchen", example: kitchen}
+    sequence:
+      - variables:
+          lit: >-
+            {{ area_entities(zone) | select('match', 'light\\.')
+               | reject('search', 'backlight|_screen|proxy_led|apollo|rotary_')
+               | select('is_state', 'on') | list }}
+          main: >-
+            {{ {'bathroom': 'light.bathroom_all', 'office': 'light.office_all',
+                'club': 'light.ckub_all', 'kitchen': 'light.kitchen_group'}.get(zone, '') }}
+      - if: "{{ lit | count > 0 }}"
+        then:
+          - action: light.turn_off
+            target: {entity_id: "{{ lit }}"}
+        else:
+          - condition: "{{ main != '' }}"
+          - action: light.turn_on
+            target: {entity_id: "{{ main }}"}
+
+  # Bedroom knob, Elsewhere page: press = every light off in the other four rooms.
+  rotary_zones_off:
+    alias: "Rotary – lights off elsewhere"
+    icon: mdi:lightbulb-group-off-outline
+    mode: single
+    sequence:
+      - variables:
+          lit: >-
+            {% set ns = namespace(l=[]) %}
+            {% for z in ['bathroom', 'office', 'club', 'kitchen'] %}
+              {% set ns.l = ns.l + (area_entities(z) | select('match', 'light\\.')
+                   | reject('search', 'backlight|_screen|proxy_led|apollo|rotary_')
+                   | select('is_state', 'on') | list) %}
+            {% endfor %}{{ ns.l }}
+      - condition: "{{ lit | count > 0 }}"
+      - action: light.turn_off
+        target: {entity_id: "{{ lit }}"}
 
   # Hold the bedroom knob: stop the music on every Sonos / Music Assistant player.
   # A Sonos on its TV input is left alone, so this never mutes the telly.

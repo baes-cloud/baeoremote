@@ -206,7 +206,31 @@ globals:
   - id: ty1
     type: int
     initial_value: '0'
-  - id: hm_sel                 # menu: highlighted page 0 Media · 1 Climate · 2 Blinds · 3 Lights
+  - id: bt_on0                 # bedroom knob tiles: lamps, ceiling lights, LED, candles (on / off)
+    type: bool
+    initial_value: 'false'
+  - id: bt_on1
+    type: bool
+    initial_value: 'false'
+  - id: bt_on2
+    type: bool
+    initial_value: 'false'
+  - id: bt_on3
+    type: bool
+    initial_value: 'false'
+  - id: zn_on0                 # bedroom knob, Elsewhere: bathroom, office, club, kitchen (anything lit)
+    type: bool
+    initial_value: 'false'
+  - id: zn_on1
+    type: bool
+    initial_value: 'false'
+  - id: zn_on2
+    type: bool
+    initial_value: 'false'
+  - id: zn_on3
+    type: bool
+    initial_value: 'false'
+  - id: hm_sel                 # menu: highlighted page 0 Media, then the knob's three pages (substitution pg)
     type: int
     initial_value: '1'
   - id: htp                    # scratch for home_tap
@@ -698,20 +722,35 @@ script:
           auto pname = [](int p) -> std::string {
             if (p <= 0) return "Closed"; if (p >= 100) return "Open"; if (p == 50) return "Half open";
             char b[16]; snprintf(b, sizeof(b), "%d%% open", p); return std::string(b); };
-          static const char *const PAGE[4] = {"Media", "Climate", "Blinds", "Lights"};
+          static const char *const PAGE[4] = {${pgn}};
+          static const int PM[4] = {0, ${pg}};                // page -> mode (21 Climate, 22 Blinds, 23 Lights, 25 Elsewhere)
+          auto tilep = [](lv_obj_t *o, lv_obj_t *n, lv_obj_t *sl, bool on) {
+            lv_obj_set_style_bg_color(o, lv_color_hex(on ? 0xF5D76E : 0x333B40), LV_PART_MAIN);
+            lv_obj_set_style_border_width(o, on ? 0 : 1, LV_PART_MAIN);
+            lv_obj_set_style_text_color(n, lv_color_hex(on ? 0x1E2326 : 0xEDF2EF), LV_PART_MAIN);
+            lv_obj_set_style_text_color(sl, lv_color_hex(on ? 0x4A4318 : 0xA7B4B1), LV_PART_MAIN);
+            lv_label_set_text(sl, on ? "On" : "Off");
+          };
           static const char *const SCN[7] = {"Bae", "White", "Tokyo", "Miami", "Santorini", "Soho", "Night"};
           static const uint32_t SC0[7] = {0xE6BCB6, 0xFFFFFF, 0xE3ACA4, 0xE6BCB6, 0x8FB3C2, 0x7A2E43, 0x2F3E4C};
           static const uint32_t SC1[7] = {0x8CBDB5, 0xC9D6D0, 0x33596A, 0x8FB3C2, 0xEDF2EF, 0xE6BCB6, 0x456A78};
           int m = id(current_mode);
-          bool homem = m >= 20 && m <= 24;
-          int page = m == 20 ? id(hm_sel) : (m >= 21 && m <= 23 ? m - 20 : (m == 24 ? 3 : 0));
+          bool homem = m >= 20 && m <= 25;
+          int mm = m == 24 ? 23 : m, page = 0;                // Scenes belongs to the Lights page
+          if (m == 20) page = id(hm_sel); else for (int i = 1; i < 4; i++) if (PM[i] == mm) page = i;
+          int pm = PM[page];
           const std::string &am = id(ac_mode);
           bool ac_on = !(am == "off" || am == "unknown" || am == "unavailable" || am.empty());
           int p0 = id(bl_pos0) < 0 ? 0 : id(bl_pos0), p1 = id(bl_pos1) < 0 ? 0 : id(bl_pos1);
           int t0 = id(bl_tgt0) < 0 ? p0 : id(bl_tgt0), t1 = id(bl_tgt1) < 0 ? p1 : id(bl_tgt1);
           // page dots: wide = this page; colour = status (music, aircon, a blind open, lights on)
-          bool has[4] = {id(media_playing), ac_on, p0 > 0 || p1 > 0, id(li_on)};
-          uint32_t sc[4] = {0xEDF2EF, mcol(am), 0xA3BBAE, 0xF5D76E};
+          int zn = (int) id(zn_on0) + (int) id(zn_on1) + (int) id(zn_on2) + (int) id(zn_on3);
+          bool has[4]; uint32_t sc[4];
+          for (int i = 0; i < 4; i++) {
+            int q = PM[i];
+            has[i] = q == 21 ? ac_on : q == 22 ? (p0 > 0 || p1 > 0) : q == 23 ? id(li_on) : q == 25 ? zn > 0 : id(media_playing);
+            sc[i] = q == 21 ? mcol(am) : q == 22 ? 0xA3BBAE : q == 0 ? 0xEDF2EF : 0xF5D76E;
+          }
           lv_obj_t *dots[4] = {((lv_obj_t *) id(hd_0)), ((lv_obj_t *) id(hd_1)), ((lv_obj_t *) id(hd_2)), ((lv_obj_t *) id(hd_3))};
           for (int i = 0; i < 4; i++) {
             bool on = i == page;
@@ -720,8 +759,8 @@ script:
             lv_obj_set_style_bg_opa(dots[i], has[i] ? LV_OPA_COVER : (on ? 230 : 66), LV_PART_MAIN);
           }
           show(((lv_obj_t *) id(grp_menu)), m == 20); show(((lv_obj_t *) id(grp_clim)), m == 21); show(((lv_obj_t *) id(grp_blind)), m == 22);
-          show(((lv_obj_t *) id(grp_light)), m == 23); show(((lv_obj_t *) id(grp_scene)), m == 24);
-          show(((lv_obj_t *) id(noc_wm)), !(m >= 21 && m <= 24));   // the wordmark would sit under the buttons
+          show(((lv_obj_t *) id(grp_light)), m == 23); show(((lv_obj_t *) id(grp_scene)), m == 24); show(((lv_obj_t *) id(grp_zone)), m == 25);
+          show(((lv_obj_t *) id(noc_wm)), !(m >= 21 && m <= 25));   // the wordmark would sit under the buttons
           show(((lv_obj_t *) id(hm_scrim)), homem);                 // calm graphite ground over the album art
           if (!homem) return;
           for (lv_obj_t *o : {((lv_obj_t *) id(noc_room)), ((lv_obj_t *) id(noc_title)), ((lv_obj_t *) id(noc_artist)), ((lv_obj_t *) id(noc_num)), ((lv_obj_t *) id(pk_grp)), ((lv_obj_t *) id(noc_prog))}) show(o, false);
@@ -738,8 +777,9 @@ script:
           };
           int sel = id(bl_sel), pos = sel ? p1 : p0, tgt = sel ? t1 : t0, dir = sel ? id(bl_dir1) : id(bl_dir0);
           if (page == 0) { int v = (int) roundf(id(vol_local) * 100); ring(v, v, 0xF2F4F7, ro); }
-          else if (page == 1) { int v = (id(ac_set) - 16) * 100 / 14; ring(v, v, ac_on ? mcol(am) : 0xEDF2EF, ac_on ? ro : 115); }
-          else if (page == 2) ring(pos, tgt, 0xEDF2EF, ro);
+          else if (pm == 21) { int v = (id(ac_set) - ${tmin}) * 100 / (${tmax} - ${tmin}); ring(v, v, ac_on ? mcol(am) : 0xEDF2EF, ac_on ? ro : 115); }
+          else if (pm == 22) ring(pos, tgt, 0xEDF2EF, ro);
+          else if (pm == 25) { int v = zn * 25; ring(v, v, 0xF5D76E, ro); }
           else { int v = id(li_on) ? id(li_bri) : 0; ring(v, v, 0xF5D76E, ro); }
           show(R, m != 22); show(G, m != 22);                // Blinds is vertical: no arc
           char b[64];
@@ -751,12 +791,13 @@ script:
               std::string a = id(media_artist).state; size_t amp = a.find(" & "); if (amp != std::string::npos) a = a.substr(0, amp);
               st = id(media_playing) ? (a.empty() || a == "unknown" ? std::string("Now playing") : "Now playing · " + a)
                                      : std::string(id(media_state).state == "paused" ? "Paused" : "Nothing playing");
-            } else if (s == 1) {
+            } else if (PM[s] == 21) {
               if (ac_on) snprintf(b, sizeof(b), "%s to %d° · %.1f° in", mname(am).c_str(), id(ac_set), id(ac_room));
               else if (!isnan(id(ac_room))) snprintf(b, sizeof(b), "Off · %.1f° in the room", id(ac_room));
               else snprintf(b, sizeof(b), "Off");
               st = b;
-            } else if (s == 2) { snprintf(b, sizeof(b), "Sofa %d%% · Sheer %d%% open", p0, p1); st = b; }
+            } else if (PM[s] == 22) { snprintf(b, sizeof(b), "Sofa %d%% · Sheer %d%% open", p0, p1); st = b; }
+            else if (PM[s] == 25) { if (zn > 0) snprintf(b, sizeof(b), "%d %s on", zn, zn == 1 ? "room" : "rooms"); else snprintf(b, sizeof(b), "All off"); st = b; }
             else { if (id(li_on)) snprintf(b, sizeof(b), "On · %d%%", id(li_bri)); else snprintf(b, sizeof(b), "All off"); st = b; }
             txt(((lv_obj_t *) id(hm_stat)), up(st));
           } else if (m == 21) {
@@ -766,10 +807,12 @@ script:
             lv_obj_set_style_text_opa(((lv_obj_t *) id(hc_deg)), ac_on ? LV_OPA_COVER : 115, LV_PART_MAIN);
             lv_obj_update_layout(((lv_obj_t *) id(hc_big)));
             lv_obj_align_to(((lv_obj_t *) id(hc_deg)), ((lv_obj_t *) id(hc_big)), LV_ALIGN_OUT_RIGHT_TOP, 2, 8);
-            show(((lv_obj_t *) id(hc_state)), !ac_on);
+            show(((lv_obj_t *) id(hc_state)), !ac_on || ${is_bed});
+            txt(((lv_obj_t *) id(hc_state)), ac_on ? "Heat on · press for off" : "Off · press to start");
+            show(((lv_obj_t *) id(hc_mode)), !${is_bed}); show(((lv_obj_t *) id(hc_fan)), !${is_bed});
             if (!isnan(id(ac_room))) snprintf(b, sizeof(b), "%.1f° in the room", id(ac_room)); else b[0] = 0;
             txt(((lv_obj_t *) id(hc_room)), b);
-            lv_obj_align(((lv_obj_t *) id(hc_room)), LV_ALIGN_CENTER, 0, ac_on ? 14 : 36);
+            lv_obj_align(((lv_obj_t *) id(hc_room)), LV_ALIGN_CENTER, 0, (ac_on && !${is_bed}) ? 14 : 36);
             txt(((lv_obj_t *) id(hc_mode_l)), up(mname(ac_on ? am : id(ac_last_mode))));
             chip(((lv_obj_t *) id(hc_mode)), ((lv_obj_t *) id(hc_mode_l)), ac_on, mcol(am));
             txt(((lv_obj_t *) id(hc_fan_l)), "FAN " + up(id(ac_fan)));
@@ -810,6 +853,23 @@ script:
             lv_obj_set_style_text_opa(((lv_obj_t *) id(hl_head)), id(li_on) ? LV_OPA_COVER : 128, LV_PART_MAIN);
             if (id(li_on)) snprintf(b, sizeof(b), "%d%% · press for all off", id(li_bri)); else snprintf(b, sizeof(b), "Press for all on");
             txt(((lv_obj_t *) id(hl_sub)), b);
+            show(((lv_obj_t *) id(hl_scn)), !${is_bed});
+            lv_obj_align(((lv_obj_t *) id(hl_head)), LV_ALIGN_CENTER, 0, ${is_bed} ? -98 : -40);
+            lv_obj_align(((lv_obj_t *) id(hl_sub)), LV_ALIGN_CENTER, 0, ${is_bed} ? -60 : 2);
+            lv_obj_t *HT[4] = {((lv_obj_t *) id(hl_t0)), ((lv_obj_t *) id(hl_t1)), ((lv_obj_t *) id(hl_t2)), ((lv_obj_t *) id(hl_t3))};
+            lv_obj_t *HN[4] = {((lv_obj_t *) id(hl_t0_n)), ((lv_obj_t *) id(hl_t1_n)), ((lv_obj_t *) id(hl_t2_n)), ((lv_obj_t *) id(hl_t3_n))};
+            lv_obj_t *HS[4] = {((lv_obj_t *) id(hl_t0_s)), ((lv_obj_t *) id(hl_t1_s)), ((lv_obj_t *) id(hl_t2_s)), ((lv_obj_t *) id(hl_t3_s))};
+            bool bon[4] = {id(bt_on0), id(bt_on1), id(bt_on2), id(bt_on3)};
+            for (int k = 0; k < 4; k++) { show(HT[k], ${is_bed}); if (${is_bed}) tilep(HT[k], HN[k], HS[k], bon[k]); }
+          } else if (m == 25) {
+            lv_obj_t *ZT[4] = {((lv_obj_t *) id(hz_t0)), ((lv_obj_t *) id(hz_t1)), ((lv_obj_t *) id(hz_t2)), ((lv_obj_t *) id(hz_t3))};
+            lv_obj_t *ZN[4] = {((lv_obj_t *) id(hz_t0_n)), ((lv_obj_t *) id(hz_t1_n)), ((lv_obj_t *) id(hz_t2_n)), ((lv_obj_t *) id(hz_t3_n))};
+            lv_obj_t *ZS[4] = {((lv_obj_t *) id(hz_t0_s)), ((lv_obj_t *) id(hz_t1_s)), ((lv_obj_t *) id(hz_t2_s)), ((lv_obj_t *) id(hz_t3_s))};
+            bool zon[4] = {id(zn_on0), id(zn_on1), id(zn_on2), id(zn_on3)};
+            for (int k = 0; k < 4; k++) tilep(ZT[k], ZN[k], ZS[k], zon[k]);
+            if (zn > 0) snprintf(b, sizeof(b), "%d %s on · press for all off", zn, zn == 1 ? "room" : "rooms");
+            else snprintf(b, sizeof(b), "All off");
+            txt(((lv_obj_t *) id(hz_sub)), b);
           } else if (m == 24) {
             int i = id(sc_idx);
             auto paint = [&](lv_obj_t *o, int k) {
@@ -827,7 +887,7 @@ script:
       - lambda: |-
           if (!${has_home}) return;
           for (lv_obj_t *o : {(lv_obj_t *) id(grp_menu), (lv_obj_t *) id(grp_clim), (lv_obj_t *) id(grp_blind), (lv_obj_t *) id(grp_light),
-                              (lv_obj_t *) id(grp_scene), (lv_obj_t *) id(hm_scrim)})
+                              (lv_obj_t *) id(grp_scene), (lv_obj_t *) id(grp_zone), (lv_obj_t *) id(hm_scrim)})
             lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
           for (lv_obj_t *o : {(lv_obj_t *) id(noc_clk), (lv_obj_t *) id(noc_room), (lv_obj_t *) id(noc_wm), (lv_obj_t *) id(noc_ring), (lv_obj_t *) id(noc_glow)})
             lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
@@ -845,10 +905,10 @@ script:
       - delay: !lambda 'return (uint32_t) (id(return_after).state * 1000);'
       # never leave a blind page while a blind is still moving
       - while:
-          condition: {lambda: 'return id(bl_dir0) != 0 || id(bl_dir1) != 0;'}
+          condition: {lambda: 'return id(current_mode) == 22 && (id(bl_dir0) != 0 || id(bl_dir1) != 0);'}
           then: [{delay: 2s}]
       - if:
-          condition: {lambda: 'return id(current_mode) >= 20 && id(current_mode) <= 24;'}
+          condition: {lambda: 'return id(current_mode) >= 20 && id(current_mode) <= 25;'}
           then: [{script.execute: home_go_media}]
 
   # Media is Pick to play whenever nothing is playing
@@ -869,7 +929,7 @@ script:
           then: [{script.execute: home_go_media}]
           else:
             - script.stop: pick_timeout
-            - lambda: 'id(current_mode) = 20 + (page > 3 ? 3 : page);'
+            - lambda: 'static const int PM[4] = {0, ${pg}}; id(current_mode) = PM[page > 3 ? 3 : page];'
             - script.execute: home_render
             - script.execute: home_timeout
 
@@ -878,7 +938,9 @@ script:
       - script.stop: pick_timeout
       - lambda: |-
           int m = id(current_mode);
-          id(hm_sel) = (m >= 21 && m <= 23) ? m - 20 : (m == 24 ? 3 : 0);
+          static const int PM[4] = {0, ${pg}};
+          int mm = m == 24 ? 23 : m; id(hm_sel) = 0;
+          for (int i = 1; i < 4; i++) if (PM[i] == mm) id(hm_sel) = i;
           id(current_mode) = 20;
       - script.execute: home_render
       - script.execute: home_timeout
@@ -891,7 +953,7 @@ script:
           int m = id(current_mode);
           auto cl = [](int v, int a, int b) { return v < a ? a : (v > b ? b : v); };
           if (m == 20) id(hm_sel) = cl(id(hm_sel) + dir, 0, 3);
-          else if (m == 21) { id(ac_set) = cl(id(ac_set) + dir, 16, 30); id(ac_touched_ms) = millis(); }
+          else if (m == 21) { id(ac_set) = cl(id(ac_set) + dir, ${tmin}, ${tmax}); id(ac_touched_ms) = millis(); }
           else if (m == 22) {
             int &t = id(bl_sel) ? id(bl_tgt1) : id(bl_tgt0);
             int p = id(bl_sel) ? id(bl_pos1) : id(bl_pos0);
@@ -942,7 +1004,7 @@ script:
             - homeassistant.action:
                 action: climate.set_hvac_mode
                 data:
-                  entity_id: climate.aircon
+                  entity_id: ${clim}
                   hvac_mode: !lambda |-
                     const std::string &am = id(ac_mode);
                     bool on = !(am == "off" || am == "unknown" || am == "unavailable" || am.empty());
@@ -969,12 +1031,17 @@ script:
           then:
             - if:
                 condition: {lambda: 'return id(li_on);'}
-                then: [{homeassistant.action: {action: light.turn_off, data: {entity_id: light.ckub_all}}}]
-                else: [{homeassistant.action: {action: light.turn_on, data: {entity_id: light.ckub_all}}}]
+                then: [{homeassistant.action: {action: light.turn_off, data: {entity_id: "${lights}"}}}]
+                else: [{homeassistant.action: {action: light.turn_on, data: {entity_id: "${lights}"}}}]
             - lambda: 'id(li_on) = !id(li_on); id(li_scene) = -1;'
       - if:
           condition: {lambda: 'return id(htp) == 24;'}
           then: [{script.execute: scene_go}]
+      - if:
+          condition: {lambda: 'return id(htp) == 25;'}
+          then:
+            - homeassistant.action: {action: script.rotary_zones_off}
+            - lambda: 'id(zn_on0) = false; id(zn_on1) = false; id(zn_on2) = false; id(zn_on3) = false;'
       - script.execute: home_render
       - script.execute: home_timeout
 
@@ -986,7 +1053,7 @@ script:
     then:
       - delay: 80ms
       - if:
-          condition: {lambda: 'return millis() - id(swipe_ms) > 300 && id(current_mode) >= 20 && id(current_mode) <= 24;'}
+          condition: {lambda: 'return millis() - id(swipe_ms) > 300 && id(current_mode) >= 20 && id(current_mode) <= 25;'}
           then:
             - lambda: |-
                 int m = id(current_mode), w = which;
@@ -999,6 +1066,8 @@ script:
                   int &t = id(bl_sel) ? id(bl_tgt1) : id(bl_tgt0);
                   t = (w - 30) * 25; id(bl_touched_ms) = millis(); id(htp) = 30;
                 }
+                else if (m == 23 && w >= 60 && w <= 63) id(htp) = w;
+                else if (m == 25 && w >= 70 && w <= 73) id(htp) = w;
                 else if (m == 23 && w == 40) { id(sc_idx) = id(li_scene) >= 0 ? id(li_scene) : 2; id(current_mode) = 24; }
                 else if (m == 24) { if (w == 50) id(sc_idx) = cl(id(sc_idx) - 1, 0, 6); else if (w == 52) id(sc_idx) = cl(id(sc_idx) + 1, 0, 6); else if (w == 51) id(htp) = 51; }
             - if:
@@ -1010,7 +1079,7 @@ script:
                   - homeassistant.action:
                       action: climate.set_hvac_mode
                       data:
-                        entity_id: climate.aircon
+                        entity_id: ${clim}
                         hvac_mode: !lambda |-
                           static const char *const M[5] = {"cool", "heat", "heat_cool", "dry", "fan_only"};
                           const std::string &am = id(ac_mode);
@@ -1026,7 +1095,7 @@ script:
                   - homeassistant.action:
                       action: climate.set_fan_mode
                       data:
-                        entity_id: climate.aircon
+                        entity_id: ${clim}
                         fan_mode: !lambda |-
                           static const char *const F[6] = {"auto", "quiet", "low", "medium", "high", "strong"};
                           int i = 0; for (int k = 0; k < 6; k++) if (id(ac_fan) == F[k]) i = k;
@@ -1041,6 +1110,30 @@ script:
             - if:
                 condition: {lambda: 'return id(htp) == 51;'}
                 then: [{script.execute: scene_go}]
+            - if:
+                condition: {lambda: 'return id(htp) >= 60 && id(htp) <= 63;'}
+                then:
+                  - homeassistant.action:
+                      action: light.toggle
+                      data:
+                        entity_id: !lambda |-
+                          static const char *const E[4] = {"light.rotary_bed_lamps", "light.bedroom_lights", "light.bedroom_led", "light.bedroom_candles"};
+                          return std::string(E[id(htp) - 60]);
+                  - lambda: |-
+                      bool *B[4] = {&id(bt_on0), &id(bt_on1), &id(bt_on2), &id(bt_on3)};
+                      *B[id(htp) - 60] = !*B[id(htp) - 60];
+            - if:
+                condition: {lambda: 'return id(htp) >= 70 && id(htp) <= 73;'}
+                then:
+                  - homeassistant.action:
+                      action: script.rotary_zone
+                      data:
+                        zone: !lambda |-
+                          static const char *const Z[4] = {"bathroom", "office", "club", "kitchen"};
+                          return std::string(Z[id(htp) - 70]);
+                  - lambda: |-
+                      bool *Z[4] = {&id(zn_on0), &id(zn_on1), &id(zn_on2), &id(zn_on3)};
+                      *Z[id(htp) - 70] = !*Z[id(htp) - 70];
             - script.execute: home_render
             - script.execute: home_timeout
 
@@ -1064,7 +1157,7 @@ script:
       - homeassistant.action:
           action: climate.set_temperature
           data:
-            entity_id: climate.aircon
+            entity_id: ${clim}
             temperature: !lambda 'return id(ac_set);'
   # cover.blinds is inverted: its position 0 is physically open
   - id: bl_send0
@@ -1093,6 +1186,7 @@ script:
       - homeassistant.action:
           action: script.rotary_light_step
           data:
+            area: ${light_area}
             step: !lambda 'return id(li_acc) * 10;'
       - lambda: 'id(li_acc) = 0;'
 
@@ -1110,7 +1204,7 @@ script:
           // nothing playing: the first turn opens the picker instead of moving the volume
           if (id(pa) == 0 && id(pick_turn_ok)) id(pa) = 50;
           // home pages (menu, Climate, Blinds, Lights, Scenes) take the turn
-          if (id(current_mode) >= 20 && id(current_mode) <= 24) id(pa) = 200;
+          if (id(current_mode) >= 20 && id(current_mode) <= 25) id(pa) = 200;
       - if:
           condition: {lambda: 'return id(pa) == 200;'}
           then: [{script.execute: {id: home_turn, dir: !lambda 'return dir;'}}]
@@ -1158,7 +1252,7 @@ script:
           if (id(pa) == 0 && id(pick_ok) && (${pick_more} || !paused)) id(pa) = 50;
           // a pick is still starting: a second press would pause it
           if (id(pa) == 0 && id(pick_started_ms) != 0 && millis() - id(pick_started_ms) < 15000 && !id(media_playing)) id(pa) = 51;
-          if (id(current_mode) >= 20 && id(current_mode) <= 24) id(pa) = 200;
+          if (id(current_mode) >= 20 && id(current_mode) <= 25) id(pa) = 200;
       - if:
           condition: {lambda: 'return id(pa) == 200;'}
           then: [{script.execute: home_press}]
@@ -1207,7 +1301,7 @@ script:
           condition: {lambda: 'return ${has_home} && id(pa) == 20;'}
           then: [{script.execute: home_go_media}]
       - if:
-          condition: {lambda: 'return ${has_home} && (id(pa) == 0 || id(pa) == 5 || (id(pa) >= 21 && id(pa) <= 24));'}
+          condition: {lambda: 'return ${has_home} && (id(pa) == 0 || id(pa) == 5 || (id(pa) >= 21 && id(pa) <= 25));'}
           then: [{script.execute: open_menu}]
       - if:
           condition: {lambda: 'return !${has_home} && id(pa) == 5;'}
@@ -1432,6 +1526,63 @@ time:
           - script.execute: update_clock
 
 binary_sensor:
+  # --- bedroom knob tiles (subscribed on both knobs; only the bedroom shows them)
+  - platform: homeassistant
+    id: ha_bt0
+    entity_id: light.rotary_bed_lamps
+    on_state:
+      then:
+        - lambda: 'id(bt_on0) = x;'
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_bt1
+    entity_id: light.bedroom_lights
+    on_state:
+      then:
+        - lambda: 'id(bt_on1) = x;'
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_bt2
+    entity_id: light.bedroom_led
+    on_state:
+      then:
+        - lambda: 'id(bt_on2) = x;'
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_bt3
+    entity_id: light.bedroom_candles
+    on_state:
+      then:
+        - lambda: 'id(bt_on3) = x;'
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_zn0
+    entity_id: binary_sensor.rotary_zone_bathroom
+    on_state:
+      then:
+        - lambda: 'id(zn_on0) = x;'
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_zn1
+    entity_id: binary_sensor.rotary_zone_office
+    on_state:
+      then:
+        - lambda: 'id(zn_on1) = x;'
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_zn2
+    entity_id: binary_sensor.rotary_zone_club
+    on_state:
+      then:
+        - lambda: 'id(zn_on2) = x;'
+        - script.execute: home_render
+  - platform: homeassistant
+    id: ha_zn3
+    entity_id: binary_sensor.rotary_zone_kitchen
+    on_state:
+      then:
+        - lambda: 'id(zn_on3) = x;'
+        - script.execute: home_render
   # --- auto-stay (party mode): no night clock
   - platform: homeassistant
     id: party_mode
@@ -1542,7 +1693,7 @@ sensor:
   # --- home pages
   - platform: homeassistant
     id: ha_ac_target
-    entity_id: climate.aircon
+    entity_id: ${clim}
     attribute: temperature
     on_value:
       then:
@@ -1550,7 +1701,7 @@ sensor:
         - script.execute: home_render
   - platform: homeassistant
     id: ha_ac_room
-    entity_id: climate.aircon
+    entity_id: ${clim}
     attribute: current_temperature
     on_value:
       then:
@@ -1580,7 +1731,7 @@ sensor:
         - script.execute: home_render
   - platform: homeassistant
     id: ha_li_bri
-    entity_id: light.ckub_all
+    entity_id: ${lights}
     attribute: brightness
     on_value:
       then:
@@ -1631,7 +1782,7 @@ touchscreen:
             lambda: |-
               int dx = id(tx1) - id(tx0), dy = id(ty1) - id(ty0);
               int m = id(current_mode);
-              return ${has_home} && abs(dx) > 60 && abs(dx) > abs(dy) && (m == 0 || m == 5 || (m >= 20 && m <= 24));
+              return ${has_home} && abs(dx) > 60 && abs(dx) > abs(dy) && (m == 0 || m == 5 || (m >= 20 && m <= 25));
           then:
             - lambda: |-
                 id(swipe_ms) = millis();
@@ -1641,7 +1792,11 @@ touchscreen:
                 if (m == 0 || m == 5) { if (d > 0) id(htp) = 1; }
                 else if (m == 20) id(hm_sel) = cl(id(hm_sel) + d, 0, 3);
                 else if (m == 24) id(sc_idx) = cl(id(sc_idx) + d, 0, 6);
-                else { int p = cl(m - 20 + d, 0, 3); if (p != m - 20) id(htp) = p; }
+                else {
+                  static const int PM[4] = {0, ${pg}};
+                  int cur = 0; for (int i = 1; i < 4; i++) if (PM[i] == m) cur = i;
+                  int p = cl(cur + d, 0, 3); if (p != cur) id(htp) = p;
+                }
             - if:
                 condition: {lambda: 'return id(htp) >= 0;'}
                 then: [{script.execute: {id: home_enter, page: !lambda 'return id(htp);'}}]

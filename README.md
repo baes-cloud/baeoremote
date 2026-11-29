@@ -30,8 +30,8 @@ A B&O Essence–inspired Sonos controller for a 480×480 round ESP32-S3 knob dis
 | Triple press | Previous track |
 | Hold (0.8 s, then let go) | Stop music on every speaker (a Sonos on its TV input is left alone) |
 
-### Coffee-table knob: home pages (`has_home`, rotary-display-1 only)
-Media · Climate · Blinds · Lights sit side by side, the ring is a speedometer (-140° to 140°, from by the B of BÆOSOUND to by the D) and four page dots sit in an arc in its gap. The dots are status lights too: white while music plays, sea or blush while the aircon runs, mist while a blind is open, yellow while the Club lights are on.
+### Home pages (`has_home`)
+Each knob has its own page list (substitution `pg`): Club = Media · Climate · Blinds · Lights, Bedroom = Media · Lights · Elsewhere · Climate. They sit side by side, the ring is a speedometer (-140° to 140°, from by the B of BÆOSOUND to by the D) and four page dots sit in an arc in its gap. The dots are status lights too: white while music plays, sea or blush while the aircon runs, mist while a blind is open, yellow while the Club lights are on.
 
 | Input | Media | Climate · Blinds · Lights |
 |---|---|---|
@@ -43,7 +43,9 @@ Media · Climate · Blinds · Lights sit side by side, the ring is a speedometer
 
 Blinds is a split screen with no arc: Sofa (blackout) on the left and Sheer on the right, each a tall window pane with the blind drawn down to its real height. The picked one has a thick sea-glass frame and a filled name pill, the other dims. A sea-glass line marks where a turned or tapped target is heading. The home pages sit on a graphite ground over the album art, with 64 px chips.
 
-Pages go back to Media after `number.club_rotary_display_1_return_to_media_after` (20 s), never while a blind is moving. Setpoint and blind moves are sent when the turning stops. `cover.blinds` (Sofa) reports inverted, so the firmware flips its position. Brightness goes through `script.rotary_light_step`. The bedroom knob keeps the media-only behaviour and hold = stop all. Mockups: https://claude.ai/artifact/7BQFyc2A6B4sLvNy4aWzm9
+Bedroom knob: **Lights** drives `light.rotary_bedroom` (turn = brightness of the dimmable lamps already on, press = all on / off) with four tiles to toggle Lamps (`light.rotary_bed_lamps`), Lights, LED and Candles. **Elsewhere** has Bathroom, Office, Club and Kitchen tiles, lit while `binary_sensor.rotary_zone_*` is on: tap toggles a room (`script.rotary_zone`), press turns all four off (`script.rotary_zones_off`). **Climate** is `climate.bedroom_heater_thermostat` (10 to 25 °C, press = heat on / off, no mode or fan chips). Tiles are yellow when on.
+
+Pages go back to Media after `number.club_rotary_display_1_return_to_media_after` (20 s), never while a blind is moving. Setpoint and blind moves are sent when the turning stops. `cover.blinds` (Sofa) reports inverted, so the firmware flips its position. Brightness goes through `script.rotary_light_step`. Mockups: https://claude.ai/artifact/7BQFyc2A6B4sLvNy4aWzm9
 
 Actions show a short line in place of the artist ("NEXT", "LET GO TO STOP ALL", "ALL MUSIC STOPPED"). Screen taps only wake the display. The work-alarm popup comes from the base config and is unchanged.
 

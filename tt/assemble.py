@@ -4,9 +4,13 @@ import math, json, sys
 # conventions; everything else is shared.
 DEVICES = {
     '1': dict(name='rotary-display-1', ap='Rotary-Display-1', addr='10.0.1.122', sec='rotary',
-              player='media_player.club', room='CLUB', group_vol='true', has_tv='true', pick_more='true', has_home='true'),
+              player='media_player.club', room='CLUB', group_vol='true', has_tv='true', pick_more='true', has_home='true',
+              pg='21, 22, 23', pgn='"Media", "Climate", "Blinds", "Lights"', clim='climate.aircon', tmin='16', tmax='30',
+              lights='light.ckub_all', light_area='club', lights_title='CLUB LIGHTS', is_bed='false'),
     '2': dict(name='rotary-display-2', ap='Rotary-Display-Bedroom', addr='10.0.1.50', sec='rotary2',
-              player='media_player.bedroom_sonos', room='BEDROOM', group_vol='false', has_tv='false', pick_more='false', has_home='false'),
+              player='media_player.bedroom_sonos', room='BEDROOM', group_vol='false', has_tv='false', pick_more='false', has_home='true',
+              pg='23, 25, 21', pgn='"Media", "Lights", "Elsewhere", "Climate"', clim='climate.bedroom_heater_thermostat', tmin='10', tmax='25',
+              lights='light.rotary_bedroom', light_area='bedroom', lights_title='BEDROOM LIGHTS', is_bed='true'),
 }
 old = open('rotary-display-1.yaml').read().split('\n')
 def idx(pred, start=0):
@@ -171,6 +175,14 @@ def disc(did, x, d, which):
             f'bg_grad_dir: VER, bg_opa: COVER, border_width: {6 if d > 100 else 4}, border_color: 0x0B0D0E, pad_all: 0, scrollable: false, '
             f'on_click: [{{script.execute: {{id: home_tap, which: {which}}}}}]}}')
 CAP = ', text_letter_space: 3'
+def tile(tid, name, x, y, which, w=152, h=80, hidden=False):
+    # a room / lamp toggle: yellow when on (set in home_render), name over a small On / Off
+    return (f'obj: {{id: {tid}, {"hidden: true, " if hidden else ""}align: CENTER, x: {x}, y: {y}, width: {w}, height: {h}, radius: 24, pad_all: 0, '
+            f'bg_color: 0x333B40, bg_opa: COVER, border_width: 1, border_color: 0x3F494E, scrollable: false, ext_click_area: 6, '
+            f'on_click: [{{script.execute: {{id: home_tap, which: {which}}}}}], widgets: ['
+            f'{{label: {{id: {tid}_n, text: "{name}", align: CENTER, y: -12, text_font: mr_b18, text_letter_space: 1, text_color: 0xEDF2EF, clickable: false}}}}, '
+            f'{{label: {{id: {tid}_s, text: "Off", align: CENTER, y: 16, text_font: mr_20, text_color: 0xA7B4B1, clickable: false}}}}]}}')
+T16 = ', text_letter_space: 4'
 STOP_TXT = ['Closed', '25%', '50%', '75%', 'Open']
 # Blinds: split screen. Two tall window panes (Sofa left, Sheer right) with the blind drawn
 # down from the top to its real height; a shared scale of stops runs down the middle.
@@ -209,10 +221,18 @@ HOME = '\n'.join([
                      lbl('hc_room', '', 'mr_20', y=14, color='0xA7B4B1'),
                      chip('hc_mode', 'COOL', -95, 92, 10, w=178), chip('hc_fan', 'FAN AUTO', 95, 92, 11, w=178)]),
     grp('grp_blind', BLINDS),
-    grp('grp_light', [lbl('hl_title', 'CLUB LIGHTS', 'hk_16', y=-150, color='0xA7B4B1', extra=', text_letter_space: 4'),
+    grp('grp_light', [lbl('hl_title', '${lights_title}', 'hk_16', y=-150, color='0xA7B4B1', extra=T16),
                       lbl('hl_head', 'On', 'mr_h38', y=-40),
                       lbl('hl_sub', '', 'mr_20', y=2, color='0xA7B4B1'),
-                      chip('hl_scn', 'SCENES', 0, 84, 40, w=220)]),
+                      chip('hl_scn', 'SCENES', 0, 84, 40, w=220)]
+                     # bedroom: four lamp tiles instead of Scenes
+                     + [tile(f'hl_t{k}', n, x, y, 60 + k, hidden=True) for k, (n, x, y) in
+                        enumerate([('LAMPS', -82, 8), ('LIGHTS', 82, 8), ('LED', -82, 100), ('CANDLES', 82, 100)])]),
+    # bedroom: the other rooms, tap one to toggle it, press for all off
+    grp('grp_zone', [lbl('hz_title', 'ELSEWHERE', 'hk_16', y=-150, color='0xA7B4B1', extra=T16)]
+                    + [tile(f'hz_t{k}', n, x, y, 70 + k, h=86) for k, (n, x, y) in
+                       enumerate([('BATHROOM', -82, -52), ('OFFICE', 82, -52), ('CLUB', -82, 46), ('KITCHEN', 82, 46)])]
+                    + [lbl('hz_sub', '', 'mr_20', y=128, color='0xA7B4B1')]),
     grp('grp_scene', [lbl('sc_title', 'SCENES', 'hk_16', y=-150, color='0xA7B4B1', extra=', text_letter_space: 4'),
                       disc('sc_l', -136, 88, 50), disc('sc_r', 136, 88, 52), disc('sc_c', 0, 152, 51),
                       lbl('sc_name', 'Tokyo', 'hk_32', y=100)]),
@@ -222,8 +242,8 @@ DOTS = '\n'.join(
     f'{I14}- obj: {{id: hd_{i}, hidden: true, align: CENTER, x: {round(220 * math.sin(math.radians(180 - (i - 1.5) * 8)))}, '
     f'y: {round(-220 * math.cos(math.radians(180 - (i - 1.5) * 8)))}, width: 8, height: 8, radius: 4, bg_color: 0xEDF2EF, bg_opa: 26%, border_width: 0, clickable: false}}'
     for i in range(4))
-H38_WORDS = 'Media Climate Blinds Lights Closed Open Half open 25% open 75% open 0123456789 Closing Opening Off On Bae White Tokyo Miami Santorini Soho Night'
-B18_WORDS = 'SOFA SHEER SCENES COOL HEAT AUTO DRY FAN QUIET LOW MEDIUM HIGH STRONG OFF Closed Open 25% 50% 75%'
+H38_WORDS = 'Media Climate Blinds Lights Elsewhere Closed Open Half open 25% open 75% open 0123456789 Closing Opening Off On Bae White Tokyo Miami Santorini Soho Night'
+B18_WORDS = 'SOFA SHEER SCENES LAMPS LIGHTS LED CANDLES BATHROOM OFFICE CLUB KITCHEN COOL HEAT AUTO DRY FAN QUIET LOW MEDIUM HIGH STRONG OFF Closed Open 25% 50% 75%'
 
 faces = f"""        # ── BÆO III · Nocturne
         - obj:
@@ -286,9 +306,11 @@ def build(key):
                          ('!secret rotary_ap_password', '!secret %s_ap_password' % d['sec'])]:
         assert old_s in head, old_s
         head = head.replace(old_s, new_s)
+    keys = [('player', 'player'), ('room_name', 'room'), ('group_vol', 'group_vol'), ('has_tv', 'has_tv'), ('pick_more', 'pick_more'),
+            ('has_home', 'has_home'), ('pg', 'pg'), ('pgn', 'pgn'), ('clim', 'clim'), ('tmin', 'tmin'), ('tmax', 'tmax'),
+            ('lights', 'lights'), ('light_area', 'light_area'), ('lights_title', 'lights_title'), ('is_bed', 'is_bed')]
     head = head.replace('substitutions:\n', 'substitutions:\n' + ''.join(
-        '  %s: "%s"\n' % (k, d[v]) for k, v in [('player', 'player'), ('room_name', 'room'),
-                                              ('group_vol', 'group_vol'), ('has_tv', 'has_tv'), ('pick_more', 'pick_more'), ('has_home', 'has_home')]), 1)
+        "  %s: '%s'\n" % (k, d[v]) for k, v in keys), 1)
     body = open('tt/body.yaml').read().replace('@@ALARM_SCRIPTS@@', alarm_scripts)
     tail = (open('tt/tail.yaml').read().replace('@@FACES@@', faces).replace('@@CAPS@@', json.dumps(caps, ensure_ascii=False))
             .replace('@@LATIN@@', latin_y)

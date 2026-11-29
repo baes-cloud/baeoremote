@@ -237,7 +237,7 @@ text_sensor:
   # --- home pages: aircon, blinds, lights
   - platform: homeassistant
     id: ha_ac_state
-    entity_id: climate.aircon
+    entity_id: ${clim}
     on_value:
       then:
         - lambda: |-
@@ -246,7 +246,7 @@ text_sensor:
         - script.execute: home_render
   - platform: homeassistant
     id: ha_ac_fan
-    entity_id: climate.aircon
+    entity_id: ${clim}
     attribute: fan_mode
     on_value:
       then:
@@ -273,7 +273,7 @@ text_sensor:
         - script.execute: home_render
   - platform: homeassistant
     id: ha_li_state
-    entity_id: light.ckub_all
+    entity_id: ${lights}
     on_value:
       then:
         - lambda: 'id(li_on) = x == "on";'
