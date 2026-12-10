@@ -3,7 +3,7 @@
 # BÆO REMOTE (media-only, Nocturne face). One source, two remotes:
 #   rotary-display-1 drives Club (volume moves every grouped room),
 #   rotary-display-2 drives the Bedroom only. See tt/assemble.py.
-# Knob: turn = volume, hold + turn = scrub, press = play/pause,
+# Knob: turn = volume (also while held), press = play/pause,
 #   double = next, triple = previous, hold = stop music on every speaker.
 # current_mode: 0 now-playing · 5 pick to play · 9 inert (night clock / alarm popup)
 #   has_home (coffee-table knob): 20 menu · 21 Climate · 22 Blinds · 23 Lights · 24 Scenes.
@@ -1214,9 +1214,9 @@ script:
       - if:
           condition: {lambda: 'return id(pa) == 5 || id(pa) == 105;'}
           then: [{script.execute: {id: pick_move, dir: !lambda 'return dir;'}}]
-      # now playing: volume
+      # now playing: volume (held or not; hold + turn used to scrub, removed 2026-12-10)
       - if:
-          condition: {lambda: 'return id(pa) == 0;'}
+          condition: {lambda: 'return id(pa) == 0 || id(pa) == 100;'}
           then:
             - lambda: |-
                 float v = id(vol_local) + dir * 0.02f;
@@ -1224,18 +1224,7 @@ script:
                 id(vol_touched_ms) = millis();
             - script.execute: {id: hud_show, kind: 1}
             - script.execute: vol_send
-      # now playing + held: scrub through the track
-      - if:
-          condition: {lambda: 'return id(pa) == 100 && id(dur_s) > 0;'}
-          then:
-            - lambda: |-
-                float step = id(dur_s) / 60.0f; if (step < 5) step = 5;
-                float p = id(pos_s) + dir * step;
-                id(pos_s) = p < 0 ? 0 : (p > id(dur_s) - 1 ? id(dur_s) - 1 : p);
-                id(seek_touched_ms) = millis();
-            - script.execute: {id: hud_show, kind: 2}
-            - script.execute: seek_send
-      # turning cancels a pending "hold to stop" (hold + turn = scrub)
+      # turning cancels a pending hold (hold + turn = volume, not the menu)
       - if:
           condition: {lambda: 'return id(hold_hint);'}
           then: [{script.execute: hold_hint_end}]
@@ -1641,7 +1630,7 @@ binary_sensor:
           - if:
               condition: {lambda: 'return !id(turned_while_held);'}
               then: [{script.execute: knob_press}]
-      # fires on release, so hold + turn (scrub) never stops the music
+      # fires on release; a hold that turned (volume) never opens the menu
       - timing:
           - ON for at least 800ms
           - OFF for at least 20ms
