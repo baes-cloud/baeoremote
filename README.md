@@ -13,6 +13,8 @@ A B&O Essence–inspired Sonos controller for a 480×480 round ESP32-S3 knob dis
 | `rotary-display-1` (10.0.1.122) | Club | moves every room grouped with Club by the same amount |
 | `rotary-display-2` (10.0.1.50) | Bedroom | Bedroom only (mounted upside down: `flip`, LVGL rotation 180) |
 
+`rotary-display-1-media.yaml` is a third build (`tt/assemble.py 1m`): the display-1 hardware as a plain bedside clock with Bedroom now-playing, no home or pick pages, plus a listen-only Bluetooth proxy for Bermuda. It needs the 16 MB flash layout, so the first flash is over USB.
+
 `tt/assemble.py` builds both from the same files; only the identity and the `player`, `room_name`, `group_vol` and `has_tv` substitutions differ.
 
 ## Screens

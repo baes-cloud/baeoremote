@@ -626,6 +626,7 @@ script:
           // a pick is still starting (streams can take a few seconds): don't reopen
           if (id(pick_started_ms) != 0 && millis() - id(pick_started_ms) < 15000 && !id(media_playing))
             id(pick_ok) = id(pick_turn_ok) = false;
+          if (!${has_pick}) id(pick_ok) = id(pick_turn_ok) = false;
 
   - id: open_picker
     then:
