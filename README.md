@@ -10,8 +10,12 @@ A B&O Essence–inspired Sonos controller for a 480×480 round ESP32-S3 knob dis
 ## Two remotes, one source
 | Device | Drives | Volume |
 |---|---|---|
-| `rotary-display-1` (10.0.1.122) | Club | moves every room grouped with Club by the same amount |
+| `rotary-display-1` (10.0.1.122) | Bedroom, as a plain bedside clock (`rotary-display-1-media.yaml`) | Bedroom only |
 | `rotary-display-2` (10.0.1.50) | Bedroom | Bedroom only (mounted upside down: `flip`, LVGL rotation 180) |
+
+`rotary-display-1` was the Club knob until December 2026. Its Club build (`rotary-display-1.new.yaml`, volume moves every room grouped with Club) can still be generated.
+
+`rotary-display-1-media.yaml` is the build it runs now (`tt/assemble.py 1m`): a plain bedside clock with Bedroom now-playing, no home or pick pages, plus a listen-only Bluetooth proxy for Bermuda. It needs the 16 MB flash layout, so the first flash is over USB. **Never send the 4 MB `rotary-display-1.new.yaml` over Wi-Fi to a knob on this layout.**
 
 `tt/assemble.py` builds both from the same files; only the identity and the `player`, `room_name`, `group_vol` and `has_tv` substitutions differ.
 
@@ -31,7 +35,7 @@ A B&O Essence–inspired Sonos controller for a 480×480 round ESP32-S3 knob dis
 | Hold (0.8 s, then let go) | Stop music on every speaker (a Sonos on its TV input is left alone) |
 
 ### Home pages (`has_home`)
-Each knob has its own page list (substitution `pg`): Club = Media · Climate · Blinds · Lights, Bedroom = Media · Lights · Elsewhere · Climate. They sit side by side, the ring is a speedometer (-140° to 140°, from by the B of BÆOSOUND to by the D) and four page dots sit in an arc in its gap. The dots are status lights too: white while music plays, sea or blush while the aircon runs, mist while a blind is open, yellow while the Club lights are on.
+Each build has its own page list (substitution `pg`): Club = Media · Climate · Blinds · Lights, Bedroom = Media · Lights · Elsewhere · Climate. They sit side by side, the ring is a speedometer (-140° to 140°, from by the B of BÆOSOUND to by the D) and four page dots sit in an arc in its gap. The dots are status lights too: white while music plays, sea or blush while the aircon runs, mist while a blind is open, yellow while the Club lights are on.
 
 | Input | Media | Climate · Blinds · Lights |
 |---|---|---|
@@ -63,8 +67,9 @@ The CST816 touch chip's reset is P0 on the PCF8574 (Elecrow's pin map), pulsed a
 ## Build
 ```bash
 cp secrets.example.yaml secrets.yaml   # fill in
-python tt/assemble.py            # or: python tt/assemble.py 2
-esphome run rotary-display-1.new.yaml --device 10.0.1.122 --no-logs
+python tt/assemble.py 1m         # bedside knob, rotary-display-1-media.yaml
+python tt/assemble.py 2          # Bedroom knob, rotary-display-2.new.yaml
+esphome run rotary-display-1-media.yaml --device 10.0.1.122 --no-logs
 esphome run rotary-display-2.new.yaml --device 10.0.1.50 --no-logs
 ```
-Deploying to Home Assistant's ESPHome add-on means copying each `.new.yaml` over `/config/esphome/rotary-display-N.yaml`. The add-on's `secrets.yaml` needs the `rotary_*` and `rotary2_*` keys.
+Deploying to Home Assistant's ESPHome add-on means copying `rotary-display-1-media.yaml` and `rotary-display-2.new.yaml` over `/config/esphome/rotary-display-N.yaml`. The add-on's `secrets.yaml` needs the `rotary_*` and `rotary2_*` keys.
